@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 
 import { createItemAction, updateItemAction } from "@/app/actions";
@@ -8,6 +8,7 @@ import { MedicationFields } from "@/components/medication-fields";
 import { MedicationNamesField } from "@/components/medication-names-field";
 import { initialActionState, type ActionState } from "@/lib/action-state";
 import { normalizeMedicationNames } from "@/lib/medication-names";
+import { medicationEditFormData, type MedicationEditSection } from "@/lib/medication-edit-form";
 import { MEDICATION_STOCK_UNITS, type InventoryItem, type RecordKind, type StockUnit } from "@/lib/types";
 import { unitLabel } from "@/lib/units";
 
@@ -18,6 +19,9 @@ export function ItemForm({
   onCancel,
   onSuccess,
   onPendingChange,
+  section,
+  formId,
+  hideActions = false,
 }: {
   item?: Pick<InventoryItem, "id" | "name" | "unit" | "kind" | "medication" | "requiresSpecialControl">;
   kind?: RecordKind;
@@ -25,7 +29,16 @@ export function ItemForm({
   onCancel?: () => void;
   onSuccess?: (message: string) => void;
   onPendingChange?: (pending: boolean) => void;
+  section?: MedicationEditSection;
+  formId?: string;
+  hideActions?: boolean;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (section) formRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus();
+  }, [section]);
+  const showSection = (field: MedicationEditSection) => !section || section === field;
+  const needsStockQuantity = section && item && item.medication?.stockPerDose === undefined;
   const [name, setName] = useState(item?.name ?? "");
   const [otherNames, setOtherNames] = useState(item?.medication?.otherNames ?? []);
   const [otherNameDraft, setOtherNameDraft] = useState("");
@@ -38,6 +51,7 @@ export function ItemForm({
     async (previousState: ActionState, formData: FormData) => {
       onPendingChange?.(true);
       try {
+        if (item && section) formData = medicationEditFormData(item, section, formData);
         const result = await saveItem(previousState, formData);
         if (result.status === "success") {
           setName(String(formData.get("name") ?? "").trim());
@@ -59,6 +73,8 @@ export function ItemForm({
 
   return (
     <form
+      id={formId}
+      ref={formRef}
       action={formAction}
       // A resolved validation error also triggers React's automatic form reset.
       // Keep the draft; successful creation closes its modal explicitly.
@@ -69,7 +85,7 @@ export function ItemForm({
       {item && <input type="hidden" name="itemId" value={item.id} />}
       <input type="hidden" name="kind" value={kind} />
 
-      <div className="field-group">
+      {showSection("name") && <div className="field-group">
         <label htmlFor={nameId}>{kind === "medicamento" ? "Princípio ativo ou associação" : "Nome do item"}</label>
         <input
           id={nameId}
@@ -85,13 +101,13 @@ export function ItemForm({
           required
           disabled={disabled || pending}
         />
-      </div>
+      </div>}
 
-      {kind === "medicamento" && (
+      {kind === "medicamento" && showSection("names") && (
         <MedicationNamesField names={otherNames} draft={otherNameDraft} mainName={name} disabled={disabled || pending} onChange={setOtherNames} onDraftChange={setOtherNameDraft} />
       )}
 
-      {kind === "medicamento" && (
+      {kind === "medicamento" && showSection("specialControl") && (
         <div className="field-group">
           <input type="hidden" name="requiresSpecialControl" value="false" disabled={disabled || pending} />
           <label className="special-control-option">
@@ -110,9 +126,9 @@ export function ItemForm({
         </div>
       )}
 
-      {kind === "medicamento" && <MedicationFields medication={item?.medication} disabled={disabled || pending} />}
+      {kind === "medicamento" && (!section || ["posology", "route", "period", "dosage"].includes(section)) && <MedicationFields medication={item?.medication} disabled={disabled || pending} section={section} />}
 
-      {kind === "medicamento" ? (
+      {kind === "medicamento" ? (showSection("stock") || needsStockQuantity) && (
         <div className="field-group">
           <label htmlFor={`${nameId}-stock-unit`}>Como contar o estoque?</label>
           <select id={`${nameId}-stock-unit`} name="unit" value={unit} onChange={(event) => setUnit(event.target.value as StockUnit)} disabled={disabled || pending}>
@@ -120,7 +136,7 @@ export function ItemForm({
           </select>
           <p className="field-hint">A unidade de estoque é independente da dosagem. Ex.: dosagem de 500 mg e estoque em unidades.</p>
           {item && <p className="field-hint">Alterar a unidade mantém os valores das entradas existentes.</p>}
-          <label htmlFor={`${nameId}-stock-per-dose`}>Quantidade de estoque por dose ({unitLabel(unit)}) <span className="optional-label">(opcional)</span></label>
+          <label htmlFor={`${nameId}-stock-per-dose`}>Quantidade de estoque por dose ({unitLabel(unit)})</label>
           <input
             id={`${nameId}-stock-per-dose`}
             name="stockPerDose"
@@ -129,6 +145,7 @@ export function ItemForm({
             min="0.001"
             max="999999999"
             step="0.001"
+            required
             value={stockPerDose}
             onChange={(event) => setStockPerDose(event.target.value)}
             disabled={disabled || pending}
@@ -137,9 +154,9 @@ export function ItemForm({
           />
           <p className="field-hint" id={`${nameId}-stock-per-dose-hint`}>
             {unit === "unidade"
-              ? "Informe quantas unidades são usadas por dose, conforme as orientações recebidas. Para um único componente em mg, deixar vazio faz a previsão considerar 1 unidade por dose."
-              : "Informe a quantidade do estoque usada por dose. Para um único componente, usamos a dosagem quando as unidades forem compatíveis. Não convertemos mg em ml ou gotas sem essa informação."}
-            {" Para medicamentos com mais de um componente, preencha este campo para calcular a próxima compra."}
+              ? "Informe quantas unidades são usadas por dose, conforme as orientações recebidas."
+              : "Informe a quantidade do estoque usada por dose, conforme as orientações recebidas."}
+            {" Essa quantidade é necessária para calcular o estoque restante e a próxima compra."}
           </p>
         </div>
       ) : (
@@ -204,7 +221,7 @@ export function ItemForm({
         </p>
       )}
 
-      <div className="item-form-actions">
+      {!hideActions && <div className="item-form-actions">
         <button className="button button-primary" type="submit" disabled={disabled || pending}>
           {pending && <LoaderCircle className="spin" aria-hidden="true" size={20} />}
           {pending ? "Salvando..." : item ? "Salvar alteração" : kind === "medicamento" ? "Cadastrar medicamento" : "Cadastrar item"}
@@ -219,7 +236,7 @@ export function ItemForm({
             {state.status === "success" ? "Fechar" : "Cancelar"}
           </button>
         )}
-      </div>
+      </div>}
     </form>
   );
 }

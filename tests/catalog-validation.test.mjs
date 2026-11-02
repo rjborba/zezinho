@@ -30,7 +30,7 @@ function medicationForm(overrides = {}) {
   const fields = {
     name: "Medicamento de teste", kind: "medicamento", unit: "unidade",
     posologyType: "daily", timesPerDay: "2", doseTimes: ["08:00", "20:00"], posologyNotes: "Orientação informada",
-    administrationRoute: "oral", periodType: "indefinite", dosageAmount: "500", dosageUnit: "mg",
+    administrationRoute: "oral", periodType: "indefinite", dosageAmount: "500", dosageUnit: "mg", stockPerDose: "1",
     ...overrides,
   };
   for (const [key, value] of Object.entries(fields)) {
@@ -137,14 +137,16 @@ test("medication stock units and labels work without converting historical quant
   assert.equal(formatQuantity(400, "ml"), "400");
 });
 
-test("stock quantity per dose is optional, independent of strength and supports partial units", () => {
-  assert.equal(parsedMedication().stockPerDose, undefined);
-  for (const value of ["1", "2", "0.5", "0,125", "999999999"]) {
+test("stock quantity per dose is required, independent of strength and supports partial units", () => {
+  const missing = medicationForm();
+  missing.delete("stockPerDose");
+  assert.deepEqual(parseCatalogForm(missing), { error: "Informe a quantidade de estoque por dose." });
+  for (const value of ["0.001", "1", "2", "0.5", "0,125", "999999999"]) {
     const medication = parsedMedication({ stockPerDose: value });
     assert.equal(medication.stockPerDose, Number(value.replace(",", ".")));
     assert.deepEqual(medication.dosage, { components: [{ amount: 500, unit: "mg" }] });
   }
-  for (const stockPerDose of ["0", "-1", "NaN", "Infinity", "0.0001", "1000000000"]) {
+  for (const stockPerDose of ["", " ", "0", "-1", "NaN", "Infinity", "0.0001", "0.00000001", "1000000000"]) {
     assert.ok("error" in parseCatalogForm(medicationForm({ stockPerDose })), stockPerDose);
   }
 });

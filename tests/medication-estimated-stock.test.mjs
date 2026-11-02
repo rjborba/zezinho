@@ -156,8 +156,8 @@ test("today's scheduled closing adjustment projects current stock without counti
   assert.equal(estimate({ ...record, medicationHistory: [version("2026-10-26T21:00:00-03:00", regimen())] }, at("2026-10-26T20:00:00")).status, "unavailable");
 });
 
-test("stock alerts use exclusive severity bands with inclusive 1, 3 and 7 day boundaries", () => {
-  for (const [daysLeft, expected] of [[0,"critical"],[1,"critical"],[2,"soon"],[3,"soon"],[4,"week"],[7,"week"],[8,null],[100,null]]) {
+test("stock alerts use exclusive severity bands with inclusive 1, 3 and 5 day boundaries", () => {
+  for (const [daysLeft, expected] of [[0,"critical"],[1,"critical"],[2,"soon"],[3,"soon"],[4,"week"],[5,"week"],[6,null],[7,null],[8,null],[100,null]]) {
     assert.equal(urgency({ status: "estimated", daysLeft, overdue: false }), expected);
   }
   assert.equal(urgency({ status: "estimated", daysLeft: 9, overdue: true }), "critical");

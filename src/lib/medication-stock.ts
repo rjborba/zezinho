@@ -258,5 +258,5 @@ export function medicationStockUrgency(forecast: MedicationRestockForecast | nul
   if (forecast?.status !== "estimated") return null;
   if (forecast.overdue || forecast.daysLeft <= 1) return "critical";
   if (forecast.daysLeft <= 3) return "soon";
-  return forecast.daysLeft <= 7 ? "week" : null;
+  return forecast.daysLeft <= 5 ? "week" : null;
 }

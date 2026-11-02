@@ -146,6 +146,22 @@ test("medication create and edit forms expose the current flag and disable it wh
   assert.equal(checkbox(render({ kind: "item" })), undefined);
 });
 
+test("medication create and edit forms require an explicit stock quantity per dose", () => {
+  const { ItemForm } = loadSource("components/item-form.tsx", {
+    "@/app/actions": { createItemAction() {}, updateItemAction() {} },
+  });
+  const item = { id: "legacy", name: "Medicamento", unit: "unidade", kind: "medicamento", medication: null };
+  for (const props of [{ kind: "medicamento" }, { item }]) {
+    const html = renderToStaticMarkup(createElement(ItemForm, props));
+    const input = html.match(/<input[^>]*name="stockPerDose"[^>]*>/)?.[0];
+    assert.ok(input);
+    assert.match(input, /required=""/);
+    assert.match(input, /value=""/);
+    assert.doesNotMatch(html, /Quantidade de estoque por dose[^<]*<span class="optional-label"/);
+    assert.doesNotMatch(html, /deixar vazio/);
+  }
+});
+
 test("the shared badge uses readable text and renders nothing for unflagged records", () => {
   const { SpecialControlBadge } = loadSource("components/special-control-badge.tsx", {});
   assert.match(renderToStaticMarkup(createElement(SpecialControlBadge, { required: true })), /Controle especial/);
@@ -183,7 +199,7 @@ test("calendar cards show and announce special control on each dose, including u
   const { MedicationCalendar } = loadSource("components/medication-calendar.tsx", {
     "next/link": { default: ({ children, ...props }) => createElement("a", props, children) },
     "@/lib/use-current-time": { useCurrentTime: () => Date.parse("2026-10-25T12:00:00-03:00") },
-    "@/components/modal": { Modal: () => null },
+    "@/components/medication-details-dialog": { MedicationDetailsDialog: () => null },
   });
   const items = [
     scheduledMedication(),
@@ -199,7 +215,7 @@ test("calendar route badges use registered labels on every dose and custom untim
   const { MedicationCalendar } = loadSource("components/medication-calendar.tsx", {
     "next/link": { default: ({ children, ...props }) => createElement("a", props, children) },
     "@/lib/use-current-time": { useCurrentTime: () => Date.parse("2026-10-25T12:00:00-03:00") },
-    "@/components/modal": { Modal: () => null },
+    "@/components/medication-details-dialog": { MedicationDetailsDialog: () => null },
   });
   const { ADMINISTRATION_ROUTES } = loadSource("lib/medications.ts", {});
   const routes = ADMINISTRATION_ROUTES.filter((route) => route.value !== "outra");

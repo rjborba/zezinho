@@ -75,7 +75,7 @@ async function HomeContent() {
           <div className="section-heading">
             <div>
               <h2 id={section.id}>{section.title}</h2>
-              <p>{section.singular === "medicamento" ? "Saldo estimado e previsão de reposição · toque no saldo para detalhes" : "Compra mais recente + o que ainda restava"}</p>
+              <p>{section.singular === "medicamento" ? "Saldo estimado e previsão de reposição · toque no medicamento para detalhes" : "Compra mais recente + o que ainda restava"}</p>
             </div>
             <Link
               href={section.href}
@@ -87,7 +87,7 @@ async function HomeContent() {
 
           {section.items.length > 0 ? (
             section.singular === "medicamento" ? (
-              <HomeMedicationStockList items={section.items} />
+              <HomeMedicationStockList items={section.items} disabled={!configured || error} />
             ) : (
               <div className="stock-list">
                 {section.items.map((item) => (

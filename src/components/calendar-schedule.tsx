@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { MedicationCalendar } from "@/components/medication-calendar";
 import { SetupNotice } from "@/components/setup-notice";
+import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
 import { getInventory } from "@/lib/inventory";
 
 export function CalendarSchedule() {
@@ -13,20 +14,19 @@ export function CalendarSchedule() {
 }
 
 async function CalendarData() {
-  const { items, configured, error } = await getInventory();
-  const medications = items.filter((item) => item.kind === "medicamento").map(({ id, name, kind, medication, requiresSpecialControl, archivedAt }) => ({
-    id, name, kind, medication, requiresSpecialControl, archivedAt,
-  }));
+  const { items, configured, error, nextScheduledEntryAt } = await getInventory();
+  const medications = items.filter((item) => item.kind === "medicamento");
 
   return (
     <>
+      <ScheduledEntryRefresh at={nextScheduledEntryAt} />
       {!configured && <SetupNotice />}
       {error ? (
         <div className="notice notice-error" role="alert">
           Não foi possível carregar os medicamentos. Atualize a página para tentar novamente.
         </div>
       ) : (
-        <MedicationCalendar items={medications} />
+        <MedicationCalendar items={medications} disabled={!configured} />
       )}
     </>
   );

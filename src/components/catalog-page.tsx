@@ -28,6 +28,8 @@ async function CatalogContent({ kind }: { kind: RecordKind }) {
     id: item.id, name: item.name, unit: item.unit, kind: item.kind, medication: item.medication,
     requiresSpecialControl: item.requiresSpecialControl,
     lastRestockedAt: item.lastRestockedAt, archivedAt: item.archivedAt,
+    total: item.total, hasEntries: item.hasEntries, stockReferenceAt: item.stockReferenceAt,
+    medicationHistory: item.medicationHistory, scheduledStockAdjustment: item.scheduledStockAdjustment,
   }));
 
   return (

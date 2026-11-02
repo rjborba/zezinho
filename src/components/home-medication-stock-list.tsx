@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+
 import { MedicationCommercialNames } from "@/components/medication-commercial-names";
+import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import { MedicationStockQuantity } from "@/components/medication-stock-quantity";
 import { dosageLabel } from "@/lib/medications";
@@ -8,26 +11,34 @@ import { getMedicationRestockForecast, getMedicationStockEstimate, medicationSto
 import type { InventoryItem } from "@/lib/types";
 import { useCurrentTime } from "@/lib/use-current-time";
 
-export function HomeMedicationStockList({ items }: { items: InventoryItem[] }) {
+export function HomeMedicationStockList({ items, disabled = false }: { items: InventoryItem[]; disabled?: boolean }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedItem = items.find((item) => item.id === selectedId);
   const now = useCurrentTime();
   const date = now === null ? null : new Date(now);
+  const rows = items.map((item) => {
+    const estimate = date ? getMedicationStockEstimate(item, date) : null;
+    const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
+    const daysLeft = estimate?.status === "estimated" && estimate.exhausted ? 0
+      : forecast?.status === "estimated" ? forecast.daysLeft : Infinity;
+    return { item, estimate, forecast, daysLeft };
+  }).sort((a, b) => a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft);
+
   return (
     <>
       <div className="home-stock-legend" aria-label="Alertas de reposição">
-        <span className="stock-urgency-week">Até 7 dias</span>
+        <span className="stock-urgency-week">Até 5 dias</span>
         <span className="stock-urgency-soon">Até 3 dias</span>
         <span className="stock-urgency-critical">Até 1 dia / esgotado</span>
       </div>
       <ul className="stock-list home-medication-stock" aria-label="Estoque de medicamentos">
-        {items.map((item) => {
-          const estimate = date ? getMedicationStockEstimate(item, date) : null;
-          const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
+        {rows.map(({ item, estimate, forecast }) => {
           const urgency = medicationStockUrgency(forecast, estimate?.status === "estimated" && estimate.exhausted);
           return (
             <li className={`home-medication-row${urgency ? ` stock-urgency-${urgency}` : ""}`} key={item.id}>
               <div className="home-medication-info">
                 <h3>
-                  <span>{item.name}</span>
+                  <button className="medication-detail-trigger" type="button" aria-label={`Ver detalhes de ${item.name}`} aria-haspopup="dialog" onClick={() => setSelectedId(item.id)}>{item.name}</button>
                   {item.medication && (
                     <span className="home-medication-dosage">
                       <span className="sr-only">Dosagem: </span>
@@ -38,11 +49,12 @@ export function HomeMedicationStockList({ items }: { items: InventoryItem[] }) {
                 </h3>
                 {item.medication && <MedicationCommercialNames medication={item.medication} />}
               </div>
-              <MedicationStockQuantity item={item} estimate={estimate} forecast={forecast} />
+              <MedicationStockQuantity item={item} estimate={estimate} forecast={forecast} onOpen={() => setSelectedId(item.id)} />
             </li>
           );
         })}
       </ul>
+      {selectedItem && <MedicationDetailsDialog item={selectedItem} disabled={disabled} onClose={() => setSelectedId(null)} />}
     </>
   );
 }

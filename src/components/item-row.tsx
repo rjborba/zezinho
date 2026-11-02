@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Archive, ArchiveRestore, LoaderCircle, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, LoaderCircle, Pencil, Pill } from "lucide-react";
 
 import { setItemArchivedAction } from "@/app/actions";
 import { ItemForm } from "@/components/item-form";
-import { MedicationSummary } from "@/components/medication-summary";
+import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
 import { MedicationCommercialNames } from "@/components/medication-commercial-names";
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import { medicationTitle } from "@/lib/medications";
@@ -16,14 +16,17 @@ import { formatDateOnly, unitLabel } from "@/lib/units";
 export type EditableItem = Pick<
   InventoryItem,
   "id" | "name" | "unit" | "kind" | "medication" | "requiresSpecialControl" | "lastRestockedAt" | "archivedAt"
+  | "total" | "hasEntries" | "stockReferenceAt" | "medicationHistory" | "scheduledStockAdjustment"
 >;
 
 function ArchiveButton({
   item,
   disabled,
+  compact = false,
 }: {
   item: EditableItem;
   disabled: boolean;
+  compact?: boolean;
 }) {
   const { pending } = useFormStatus();
   const archived = item.archivedAt !== null;
@@ -32,17 +35,18 @@ function ArchiveButton({
 
   return (
     <button
-      className={`archive-button${archived ? " restore-button" : ""}`}
+      className={`archive-button${archived ? " restore-button" : ""}${compact ? " archive-button-icon" : ""}`}
       type="submit"
       disabled={disabled || pending}
       aria-label={`${label} ${item.name}`}
+      title={`${label} ${item.name}`}
     >
       {pending ? (
         <LoaderCircle className="spin" aria-hidden="true" size={17} />
       ) : (
         <Icon aria-hidden="true" size={17} />
       )}
-      {label}
+      <span className={compact ? "sr-only" : undefined}>{label}</span>
     </button>
   );
 }
@@ -55,18 +59,33 @@ export function ItemRow({
   disabled?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const isMedication = item.kind === "medicamento";
   const editId = `edit-item-${item.id}`;
+  const editForm = editing && (
+    <ItemForm
+      item={item}
+      disabled={disabled}
+      onCancel={() => setEditing(false)}
+    />
+  );
 
   return (
-    <article className="item-card">
+    <article className={`item-card${isMedication ? " medication-card" : ""}`}>
       <div className="simple-row item-row">
-        {item.kind !== "medicamento" && (
+        {isMedication ? (
+          <div className="medication-list-icon" aria-hidden="true"><Pill size={22} strokeWidth={1.8} /></div>
+        ) : (
           <div className="item-avatar" aria-hidden="true">
             {item.name.charAt(0).toLocaleUpperCase("pt-BR")}
           </div>
         )}
         <div className="item-row-info">
-          <h3>{medicationTitle(item.name, item.medication)}</h3>
+          <h3>{isMedication ? (
+            <button className="medication-detail-trigger" type="button" aria-label={`Ver detalhes de ${item.name}`} aria-haspopup="dialog" onClick={() => setDetailsOpen(true)}>
+              {medicationTitle(item.name, item.medication)}
+            </button>
+          ) : medicationTitle(item.name, item.medication)}</h3>
           {item.medication && <MedicationCommercialNames medication={item.medication} />}
           {item.kind === "medicamento" && item.requiresSpecialControl && (
             <div className="medication-badges">
@@ -88,7 +107,7 @@ export function ItemRow({
           </p>
         </div>
         <div className="item-row-actions">
-          <button
+          {!isMedication && <button
             className="archive-button"
             type="button"
             disabled={disabled || editing}
@@ -99,7 +118,7 @@ export function ItemRow({
           >
             <Pencil aria-hidden="true" size={17} />
             Editar
-          </button>
+          </button>}
           <form action={setItemArchivedAction}>
             <input type="hidden" name="itemId" value={item.id} />
             <input
@@ -107,20 +126,12 @@ export function ItemRow({
               name="shouldArchive"
               value={String(item.archivedAt === null)}
             />
-            <ArchiveButton item={item} disabled={disabled || editing} />
+            <ArchiveButton item={item} disabled={disabled || editing} compact={isMedication} />
           </form>
         </div>
       </div>
-      {item.medication && !editing && <div className="item-medication-details"><MedicationSummary medication={item.medication} /></div>}
-      {editing && (
-        <div id={editId}>
-          <ItemForm
-            item={item}
-            disabled={disabled}
-            onCancel={() => setEditing(false)}
-          />
-        </div>
-      )}
+      {editing && <div id={editId}>{editForm}</div>}
+      {detailsOpen && <MedicationDetailsDialog item={item} disabled={disabled} onClose={() => setDetailsOpen(false)} />}
     </article>
   );
 }

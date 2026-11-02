@@ -4,8 +4,9 @@ import { useId, useState } from "react";
 import { MedicationDosageFields } from "@/components/medication-dosage-fields";
 import { ADMINISTRATION_ROUTES, WEEKDAYS } from "@/lib/medications";
 import type { MedicationDetails } from "@/lib/types";
+import type { MedicationEditSection } from "@/lib/medication-edit-form";
 
-export function MedicationFields({ medication, disabled }: { medication?: MedicationDetails | null; disabled: boolean }) {
+export function MedicationFields({ medication, disabled, section }: { medication?: MedicationDetails | null; disabled: boolean; section?: MedicationEditSection }) {
   const id = useId();
   const [posologyType, setPosologyType] = useState(medication?.posology.type ?? "daily");
   const [timesPerDay, setTimesPerDay] = useState(medication && medication.posology.type !== "free" ? String(medication.posology.timesPerDay) : "");
@@ -26,6 +27,8 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
   return (
     <fieldset className="medication-fields stack-form" disabled={disabled}>
       <legend className="sr-only">Informações do medicamento</legend>
+      {(!section || section === "posology") && <>
+      <div className={posologyType === "free" ? undefined : "form-columns"}>
       <div className="field-group">
         <label htmlFor={`${id}-posology`}>Posologia</label>
         <select id={`${id}-posology`} name="posologyType" value={posologyType} onChange={(event) => setPosologyType(event.target.value as typeof posologyType)}>
@@ -33,6 +36,13 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
           <option value="weekly">Dias da semana</option>
           <option value="free">Descrever livremente</option>
         </select>
+      </div>
+      {posologyType !== "free" && (
+        <div className="field-group">
+          <label htmlFor={`${id}-frequency`}>Quantas vezes por dia?</label>
+          <input id={`${id}-frequency`} name="timesPerDay" type="number" inputMode="numeric" min="1" max="99" step="1" value={timesPerDay} onChange={(event) => setTimesPerDay(event.target.value)} required />
+        </div>
+      )}
       </div>
       {posologyType === "free" ? (
         <div className="field-group">
@@ -54,10 +64,6 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
               </div>
             </fieldset>
           )}
-          <div className="field-group">
-            <label htmlFor={`${id}-frequency`}>Quantas vezes por dia?</label>
-            <input id={`${id}-frequency`} name="timesPerDay" type="number" inputMode="numeric" min="1" max="99" step="1" value={timesPerDay} onChange={(event) => setTimesPerDay(event.target.value)} required />
-          </div>
           {doseCount > 0 && (
             <fieldset className="field-group">
               <legend>Horários das doses</legend>
@@ -95,6 +101,8 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
           </div>
         </>
       )}
+      </>}
+      {(!section || section === "route") && <>
       <div className="field-group">
         <label htmlFor={`${id}-route`}>Via de administração</label>
         <select id={`${id}-route`} name="administrationRoute" value={route} onChange={(event) => setRoute(event.target.value)} required>
@@ -108,6 +116,8 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
           <input id={`${id}-custom-route`} name="customRoute" value={customRoute} onChange={(event) => setCustomRoute(event.target.value)} maxLength={120} required />
         </div>
       )}
+      </>}
+      {(!section || section === "period") && <>
       <div className="field-group">
         <label htmlFor={`${id}-period`}>Período de uso</label>
         <select id={`${id}-period`} name="periodType" value={periodType} onChange={(event) => setPeriodType(event.target.value as typeof periodType)}>
@@ -127,7 +137,8 @@ export function MedicationFields({ medication, disabled }: { medication?: Medica
           </div>
         </div>
       )}
-      <MedicationDosageFields medication={medication} />
+      </>}
+      {(!section || section === "dosage") && <MedicationDosageFields medication={medication} />}
       <p className="field-hint">Registre a dosagem e as orientações recebidas. O app não calcula nem recomenda doses.</p>
     </fieldset>
   );

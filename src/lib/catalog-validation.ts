@@ -115,9 +115,10 @@ export function parseCatalogForm(formData: FormData): CatalogResult {
   }
 
   const stockPerDoseText = field("stockPerDose");
+  if (!stockPerDoseText) return { error: "Informe a quantidade de estoque por dose." };
   const stockPerDose = Number(stockPerDoseText.replace(",", "."));
-  if (stockPerDoseText && (!Number.isFinite(stockPerDose) || stockPerDose <= 0 || stockPerDose > 999999999 || Math.abs(stockPerDose * 1000 - Math.round(stockPerDose * 1000)) > 0.0001)) {
+  if (!Number.isFinite(stockPerDose) || stockPerDose < 0.001 || stockPerDose > 999999999 || Math.abs(stockPerDose * 1000 - Math.round(stockPerDose * 1000)) > 0.0001) {
     return { error: "Informe uma quantidade de estoque por dose maior que zero, com até 3 casas decimais." };
   }
-  return { data: { name, kind, unit: unit as StockUnit, ...specialControl, medication: { otherNames, posology, administrationRoute, customRoute, period, dosage: { components }, ...(stockPerDoseText ? { stockPerDose } : {}) } } };
+  return { data: { name, kind, unit: unit as StockUnit, ...specialControl, medication: { otherNames, posology, administrationRoute, customRoute, period, dosage: { components }, stockPerDose } } };
 }

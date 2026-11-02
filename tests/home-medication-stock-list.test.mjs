@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const modules = new Map();
 let uiNow = null;
 let openDetails = false;
+let stateIndex = 0;
 function loadSource(path) {
   if (modules.has(path)) return modules.get(path);
   const source = readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -20,7 +21,8 @@ function loadSource(path) {
   const result = { exports: {} };
   runInThisContext(`(function(require, module, exports) { ${compiled}\n})`)((specifier) => {
     if (specifier === "@/lib/use-current-time") return { useCurrentTime: () => uiNow };
-    if (specifier === "react") return { ...require("react"), useState: (initial) => [openDetails || initial, () => {}] };
+    if (specifier === "react") return { ...require("react"), useState: (initial) => [stateIndex++ === 0 && openDetails ? "aciclovir" : initial, () => {}] };
+    if (specifier === "@/app/actions") return { createItemAction() {}, updateItemAction() {} };
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`);
     assert.ok(["react/jsx-runtime", "react", "lucide-react"].includes(specifier), specifier);
@@ -36,7 +38,7 @@ const item = (overrides = {}, details = {}) => ({
   medication: { dosage: { amount: 400, unit: "mg" }, otherNames: ["Zovirax", "Hervirax"], ...details },
   ...overrides,
 });
-const render = (items) => renderToStaticMarkup(createElement(HomeMedicationStockList, { items }));
+const render = (items) => { stateIndex = 0; return renderToStaticMarkup(createElement(HomeMedicationStockList, { items })); };
 
 test("home medication rows show names, brands, strength and stock without verbose blocks", () => {
   const html = render([item()]);
@@ -100,7 +102,7 @@ test("the compact balance shows live estimated units and opens an auditable refe
   try {
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     assert.match(render([record]), /<strong>22<\/strong>/);
-    assert.match(render([record]), /<span>Restam <\/span><strong>22<\/strong>/);
+    assert.match(render([record]), /class="home-stock-coverage">Restam 11 dias<\/strong>/);
     assert.doesNotMatch(render([record]), /estimadas|registradas/);
     uiNow = Date.parse("2026-10-27T21:00:00-03:00");
     assert.match(render([record]), /<strong>21<\/strong>/);
@@ -139,12 +141,14 @@ test("home displays the current calculated balance, refill date and color band w
   const record = item({ stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
   try {
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
-    for (const [total, severity] of [[1,"critical"],[3,"soon"],[7,"week"],[8,null]]) {
+    for (const [total, severity] of [[1,"critical"],[3,"soon"],[5,"week"],[6,null],[7,null],[8,null]]) {
       const html = render([{ ...record, total }]);
       assert.match(html, new RegExp(`<strong>${total}</strong>`));
-      assert.match(html, new RegExp(`Acaba em \\d{2}/\\d{2} - ${total} ${total === 1 ? "dia" : "dias"}<`));
+      assert.match(html, new RegExp(`${total === 1 ? "Resta" : "Restam"} ${total} ${total === 1 ? "dia" : "dias"}<`));
+      assert.ok(html.indexOf('class="home-stock-coverage"') < html.indexOf('class="home-stock-balance"'));
+      assert.match(html, /Acaba em \d{2}\/\d{2}</);
       assert.doesNotMatch(html, /Repor/);
-      assert.match(html, /28\/10\/2026|30\/10\/2026|03\/11\/2026|04\/11\/2026/);
+      assert.match(html, /28\/10\/2026|30\/10\/2026|01\/11\/2026|02\/11\/2026|03\/11\/2026|04\/11\/2026/);
       if (severity) assert.match(html, new RegExp(`class="home-medication-row stock-urgency-${severity}"`));
       else assert.match(html, /class="home-medication-row"/);
       assert.doesNotMatch(html, /role="dialog"/);
@@ -154,11 +158,14 @@ test("home displays the current calculated balance, refill date and color band w
     assert.match(exhausted, /<strong>0<\/strong>/);
     assert.match(exhausted, /home-medication-row stock-urgency-critical/);
     assert.match(exhausted, /Estoque estimado esgotado/);
+    assert.match(exhausted, /Restam 0 dias</);
     const unknown = render([{ ...record, medication: { ...medication, stockPerDose: undefined } }]);
     assert.match(unknown, /Previsão indisponível/);
+    assert.doesNotMatch(unknown, /home-stock-coverage/);
     assert.match(unknown, /class="home-medication-row"/);
     const prn = render([{ ...record, medication: { ...medication, posology: { type: "free", instructions: "Se necessário" } } }]);
     assert.match(prn, /Uso se necessário · sem previsão/);
+    assert.doesNotMatch(prn, /home-stock-coverage/);
   } finally { uiNow = null; }
 });
 
@@ -173,7 +180,8 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     uiNow = Date.parse("2026-10-26T20:00:00-03:00");
     const html = render([record]);
     assert.match(html, /<strong>24<\/strong>/);
-    assert.match(html, /Acaba em 07\/11 - 12 dias</);
+    assert.match(html, /Restam 12 dias</);
+    assert.match(html, /Acaba em 07\/11</);
     assert.doesNotMatch(html, /sem entrada/);
     openDetails = true;
     assert.match(render([record]), /Doses previstas até o saldo agendado/);
@@ -184,4 +192,52 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     assert.match(unknown, /23 un\./);
     assert.doesNotMatch(unknown, /sem entrada|<small>estimadas<\/small>/);
   } finally { uiNow = null; openDetails = false; }
+});
+
+test("days of stock on home follow the dose quantity, daily frequency and weekly schedule", () => {
+  const referenceAt = "2026-10-26T23:59:00-03:00";
+  const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+    posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
+  const cases = [
+    [medication, 6],
+    [{ ...medication, stockPerDose: 2 }, 3],
+    [{ ...medication, posology: { ...medication.posology, timesPerDay: 2, times: ["10:00", "21:00"] } }, 3],
+    [{ ...medication, posology: { ...medication.posology, type: "weekly", daysOfWeek: [1, 3, 5] } }, 15],
+  ];
+  try {
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    for (const [details, days] of cases) {
+      const html = render([item({ total: 6, stockReferenceAt: referenceAt, medication: details,
+        medicationHistory: [{ effectiveAt: referenceAt, medication: details, unit: "unidade" }] })]);
+      assert.match(html, new RegExp(`class="home-stock-coverage">Restam ${days} dias</strong>`));
+    }
+  } finally { uiNow = null; }
+});
+
+test("home sorts fewest remaining days first, preserving ties and putting unknown forecasts last", () => {
+  const referenceAt = "2026-10-26T23:59:00-03:00";
+  const record = (name, total, details = {}) => {
+    const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+      posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" },
+      period: { type: "indefinite" }, ...details };
+    return item({ id: name, name, total, stockReferenceAt: referenceAt, medication,
+      medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
+  };
+  const items = [
+    record("Sem previsão", 20, { stockPerDose: undefined }),
+    record("Três dias", 6, { stockPerDose: 2 }),
+    record("Esgotado", 0),
+    record("Seis dias", 6),
+    record("Mesmo prazo", 3),
+    record("Se necessário", 40, { posology: { type: "free", instructions: "Se necessário" } }),
+  ];
+  const before = JSON.stringify(items);
+  const names = () => [...render(items).matchAll(/<h3><button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]);
+  try {
+    uiNow = null;
+    assert.deepEqual(names(), items.map((entry) => entry.name));
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    assert.deepEqual(names(), ["Esgotado", "Três dias", "Mesmo prazo", "Seis dias", "Sem previsão", "Se necessário"]);
+    assert.equal(JSON.stringify(items), before);
+  } finally { uiNow = null; }
 });

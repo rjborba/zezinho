@@ -37,6 +37,7 @@ export async function createItemAction(
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
   updateTag("inventory");
   return { status: "success", message: `${name} foi cadastrado.` };
@@ -79,6 +80,7 @@ export async function updateItemAction(
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
   return { status: "success", message: parsed.data.kind === "medicamento" ? "Medicamento atualizado." : "Item atualizado." };
 }
@@ -144,6 +146,7 @@ export async function createEntryAction(
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
   updateTag("inventory");
   return { status: "success", message: entryType === "adjustment" ? `Ajuste de ${item.name} registrado.` : `Entrada de ${item.name} registrada.` };
@@ -221,6 +224,7 @@ export async function updateEntryAction(
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
   return { status: "success", message: entryType === "adjustment" ? "Ajuste atualizado." : "Entrada atualizada." };
 }
@@ -242,6 +246,7 @@ export async function deleteEntryAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
 }
 
@@ -263,6 +268,7 @@ export async function setItemArchivedAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath("/itens");
   revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
   revalidatePath("/entradas");
   updateTag("inventory");
 }

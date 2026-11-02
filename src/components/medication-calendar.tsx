@@ -4,14 +4,13 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Pill } from "lucide-react";
 
-import { MedicationCommercialNames } from "@/components/medication-commercial-names";
-import { MedicationSummary } from "@/components/medication-summary";
+import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
+import type { EditableItem } from "@/components/item-row";
 import { SpecialControlBadge } from "@/components/special-control-badge";
-import { Modal } from "@/components/modal";
 import {
   addCalendarDays, calendarDateLabel, calendarDates, calendarDurationLabel, calendarGroupTiming, calendarNow,
   getMedicationCalendar, getNextMedicationGroup, isCalendarDate,
-  type CalendarMedication, type CalendarView,
+  type CalendarView,
 } from "@/lib/medication-calendar";
 import { dosageLabel, routeLabel } from "@/lib/medications";
 import type { MedicationDetails } from "@/lib/types";
@@ -21,9 +20,7 @@ const MIN_DATE = "0001-01-08";
 const MAX_DATE = "9999-12-24";
 const fullDate = (date: string) => calendarDateLabel(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 type CalendarSelection = {
-  name: string;
-  requiresSpecialControl: boolean;
-  medication: MedicationDetails | null;
+  itemId: string;
   date: string;
   time: string | null;
   reason?: string;
@@ -60,20 +57,21 @@ function CalendarMedicationCard({ name, medication, requiresSpecialControl, time
   );
 }
 
-export function MedicationCalendar({ items }: { items: CalendarMedication[] }) {
+export function MedicationCalendar({ items, disabled = false }: { items: EditableItem[]; disabled?: boolean }) {
   const now = useCurrentTime();
   return now === null ? (
     <div className="calendar-loading" role="status">Carregando agenda...</div>
   ) : (
-    <CalendarContent items={items} now={now} />
+    <CalendarContent items={items} now={now} disabled={disabled} />
   );
 }
 
-function CalendarContent({ items, now }: { items: CalendarMedication[]; now: number }) {
+function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now: number; disabled: boolean }) {
   const today = calendarNow(now);
   const [view, setView] = useState<CalendarView>("day");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarSelection | null>(null);
+  const selectedItem = selectedEvent ? items.find((item) => item.id === selectedEvent.itemId) : undefined;
   const [focusRequest, setFocusRequest] = useState(0);
   const date = selectedDate ?? today.date;
   const dates = calendarDates(date, view);
@@ -191,7 +189,7 @@ function CalendarContent({ items, now }: { items: CalendarMedication[]; now: num
                         <ul className="calendar-dose-list">
                           {group.events.map((event) => (
                             <li key={event.id}>
-                              <CalendarMedicationCard name={event.name} medication={event.medication} requiresSpecialControl={event.requiresSpecialControl} timeLabel={event.time} color={event.color} onSelect={() => setSelectedEvent(event)} />
+                              <CalendarMedicationCard name={event.name} medication={event.medication} requiresSpecialControl={event.requiresSpecialControl} timeLabel={event.time} color={event.color} onSelect={() => setSelectedEvent({ itemId: event.itemId, date: event.date, time: event.time })} />
                             </li>
                           ))}
                         </ul>
@@ -207,7 +205,7 @@ function CalendarContent({ items, now }: { items: CalendarMedication[]; now: num
                       <ul className="calendar-dose-list">
                         {day.unscheduled.map(({ item, reason }) => (
                           <li key={item.id}>
-                            <CalendarMedicationCard name={item.name} medication={item.medication} requiresSpecialControl={item.requiresSpecialControl} timeLabel="Horário não definido" onSelect={() => setSelectedEvent({ name: item.name, requiresSpecialControl: item.requiresSpecialControl, medication: item.medication, date: day.date, time: null, reason })} />
+                            <CalendarMedicationCard name={item.name} medication={item.medication} requiresSpecialControl={item.requiresSpecialControl} timeLabel="Horário não definido" onSelect={() => setSelectedEvent({ itemId: item.id, date: day.date, time: null, reason })} />
                           </li>
                         ))}
                       </ul>
@@ -220,25 +218,8 @@ function CalendarContent({ items, now }: { items: CalendarMedication[]; now: num
         </div>
       </section>
 
-      {selectedEvent && (
-        <Modal title={selectedEvent.name} onClose={() => setSelectedEvent(null)}>
-          <div className="calendar-dose-details">
-            {(Boolean(selectedEvent.medication?.otherNames?.length) || selectedEvent.requiresSpecialControl) && (
-              <div className="calendar-dose-identity">
-                {selectedEvent.medication && <MedicationCommercialNames medication={selectedEvent.medication} />}
-                <SpecialControlBadge required={selectedEvent.requiresSpecialControl} />
-              </div>
-            )}
-            <p className="calendar-dose-date"><CalendarDays size={20} aria-hidden="true" />{fullDate(selectedEvent.date)}<strong>{selectedEvent.time ? `${selectedEvent.time} · Recife` : "Horário não definido"}</strong></p>
-            {selectedEvent.reason && selectedEvent.reason !== (selectedEvent.medication?.posology.type === "free" ? selectedEvent.medication.posology.instructions : null) && (
-              <p className="calendar-unscheduled-reason">{selectedEvent.reason}</p>
-            )}
-            {selectedEvent.medication && <MedicationSummary medication={selectedEvent.medication} />}
-            <div className="calendar-dose-actions">
-              <Link className="button button-secondary" href="/medicamentos">Ver cadastro do medicamento</Link>
-            </div>
-          </div>
-        </Modal>
+      {selectedEvent && selectedItem && (
+        <MedicationDetailsDialog item={selectedItem} disabled={disabled} doseContext={selectedEvent} onClose={() => setSelectedEvent(null)} />
       )}
     </>
   );

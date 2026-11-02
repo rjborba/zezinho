@@ -3,13 +3,14 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-export function Modal({ title, children, busy = false, fullscreen = false, compactHeader = false, closeLabel = "Fechar modal", onClose }: {
+export function Modal({ title, children, busy = false, fullscreen = false, compactHeader = false, closeLabel = "Fechar modal", className = "", onClose }: {
   title: string;
   children: ReactNode;
   busy?: boolean;
   fullscreen?: boolean;
   compactHeader?: boolean;
   closeLabel?: string;
+  className?: string;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -28,7 +29,7 @@ export function Modal({ title, children, busy = false, fullscreen = false, compa
   return (
     <dialog
       ref={dialogRef}
-      className={`record-modal${fullscreen ? " record-modal-fullscreen" : ""}`}
+      className={`record-modal${fullscreen ? " record-modal-fullscreen" : ""}${className ? ` ${className}` : ""}`}
       aria-labelledby={titleId}
       aria-busy={busy}
       onCancel={(event) => {
