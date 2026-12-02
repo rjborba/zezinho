@@ -210,6 +210,22 @@ test("stock detail distinguishes missing entries, unconfirmed consumption and as
   } finally { uiNow = null; }
 });
 
+test("stock details show the last available dose date and no future date for an incomplete dose", () => {
+  try {
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    const medication = { ...stockRecord().medication,
+      posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" } };
+    const html = renderStock(stockRecord({ medication, total: 3 }));
+    assert.match(html, /Restam 2 dias/);
+    assert.match(html, /dateTime="2026-10-29">29\/10\/2026/);
+    assert.doesNotMatch(html, /30\/10\/2026/);
+    const partial = renderStock(stockRecord({ medication, total: 0.5 }));
+    assert.match(partial, /Restam 0 dias/);
+    assert.match(partial, /Estoque insuficiente para uma dose/);
+    assert.doesNotMatch(partial, /Acaba em|Estoque estimado esgotado/);
+  } finally { uiNow = null; }
+});
+
 test("details retain schedule history and today's scheduled balance when calculating current stock", () => {
   try {
     const old = stockRecord().medication;

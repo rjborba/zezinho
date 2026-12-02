@@ -10,7 +10,7 @@ type ForecastBasis = {
 };
 
 export type MedicationRestockForecast =
-  | ({ status: "estimated"; buyDate: string; buyTime: string | null; daysLeft: number; urgent: boolean; overdue: boolean } & ForecastBasis)
+  | ({ status: "estimated"; buyDate: string; buyTime: string | null; lastCoveredDate: string | null; daysLeft: number; urgent: boolean; overdue: boolean } & ForecastBasis)
   | ({ status: "covered"; endDate: string } & ForecastBasis)
   | { status: "ended" }
   | { status: "unavailable"; message: string };
@@ -108,33 +108,32 @@ function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): M
   const firstSlots = isScheduledDay(firstDay)
     ? slots?.filter((seconds) => firstDay !== restocked.day || seconds >= restocked.seconds + new Date(referenceAt).getUTCMilliseconds() / 1000) : [];
   const firstDayDoses = isScheduledDay(firstDay) ? firstSlots?.length ?? frequency : 0;
-  let doseIndex = Math.floor(item.total / consumption.quantity + 1e-9);
-  if (!Number.isSafeInteger(doseIndex)) return unavailable("A quantidade é muito grande para estimar uma data de compra.");
+  const coveredDoses = Math.floor(item.total / consumption.quantity + 1e-9);
+  if (!Number.isSafeInteger(coveredDoses)) return unavailable("A quantidade é muito grande para estimar uma data de compra.");
 
-  let buyDay = firstDay;
-  let buySeconds: number | null = null;
-  if (doseIndex < firstDayDoses) {
-    buySeconds = firstSlots?.[doseIndex] ?? null;
-  } else {
+  const doseAt = (index: number): { day: number; seconds: number | null } => {
+    if (index < firstDayDoses) return { day: firstDay, seconds: firstSlots?.[index] ?? null };
+    let doseIndex = index;
     doseIndex -= firstDayDoses;
     const dosesPerWeek = frequency * days.length;
     // Skip full weeks in constant time, even for large stock quantities.
     const fullWeeks = Math.floor(doseIndex / dosesPerWeek);
     doseIndex %= dosesPerWeek;
-    buyDay = firstDay + 1 + fullWeeks * 7;
+    let day = firstDay + 1 + fullWeeks * 7;
     for (let offset = 0; offset < 7; offset += 1) {
-      if (!isScheduledDay(buyDay)) {
-        buyDay += 1;
+      if (!isScheduledDay(day)) {
+        day += 1;
         continue;
       }
       if (doseIndex < frequency) {
-        buySeconds = slots?.[doseIndex] ?? null;
-        break;
+        return { day, seconds: slots?.[doseIndex] ?? null };
       }
       doseIndex -= frequency;
-      buyDay += 1;
+      day += 1;
     }
-  }
+    return { day, seconds: null };
+  };
+  const { day: buyDay, seconds: buySeconds } = doseAt(coveredDoses);
   // The first dose the current stock cannot cover is the buy-by deadline.
   // No refill is needed when that dose falls after the treatment's end.
   if (end !== null && buyDay > end) return { status: "covered", endDate: period.type === "range" ? period.endDate : "", ...basis };
@@ -142,10 +141,14 @@ function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): M
   if (!Number.isFinite(buyDate.getTime()) || buyDate.getUTCFullYear() > 9999) {
     return unavailable("A quantidade é muito grande para estimar uma data de compra.");
   }
-  const daysLeft = Math.max(0, buyDay - today.day);
+  // Coverage ends at the last available dose, which can be on the same day
+  // as the first uncovered dose or several days earlier for weekly schedules.
+  const lastCoveredDay = coveredDoses > 0 ? doseAt(coveredDoses - 1).day : null;
+  const lastCoveredDate = lastCoveredDay === null ? null : new Date(lastCoveredDay * DAY_MS).toISOString().slice(0, 10);
+  const daysLeft = Math.max(0, (lastCoveredDay ?? today.day) - today.day);
   const buyTime = buySeconds === null ? null : `${String(Math.floor(buySeconds / 3600)).padStart(2, "0")}:${String(Math.floor(buySeconds % 3600 / 60)).padStart(2, "0")}`;
   return {
-    status: "estimated", buyDate: buyDate.toISOString().slice(0, 10), buyTime,
+    status: "estimated", buyDate: buyDate.toISOString().slice(0, 10), buyTime, lastCoveredDate,
     daysLeft, urgent: daysLeft <= 5,
     overdue: buyDay < today.day || (buyDay === today.day && buySeconds !== null && buySeconds <= today.seconds),
     ...basis,

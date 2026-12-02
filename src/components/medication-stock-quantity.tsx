@@ -15,19 +15,19 @@ export function MedicationStockQuantity({ item, estimate, forecast, onOpen }: {
   const hasQuantity = estimated || item.hasEntries;
   const remainingLabel = quantity === 1 ? "Resta" : "Restam";
   const scheduled = item.scheduledStockAdjustment;
-  const dateLabel = forecast?.status === "estimated" ? forecast.buyDate.split("-").reverse().join("/") : null;
+  const dateLabel = forecast?.status === "estimated" ? forecast.lastCoveredDate?.split("-").reverse().join("/") : null;
   const daysLeft = estimated && estimate.exhausted ? 0
     : forecast?.status === "estimated" ? forecast.daysLeft : null;
   const coverageLabel = daysLeft === null ? null
     : `${daysLeft === 1 ? "Resta" : "Restam"} ${daysLeft} ${daysLeft === 1 ? "dia" : "dias"}`;
   const endLabel = estimated && estimate.exhausted ? "Estoque estimado esgotado"
-    : forecast?.status === "estimated" ? `Acaba em ${dateLabel}`
+    : forecast?.status === "estimated" ? dateLabel ? `Acaba em ${dateLabel}` : "Estoque insuficiente para uma dose"
     : forecast?.status === "covered" ? "Suficiente até o fim do tratamento"
     : forecast?.status === "ended" ? "Período de uso encerrado"
     : item.medication?.posology?.type === "free" ? "Uso se necessário · sem previsão"
     : estimate?.status === "unavailable" && hasQuantity ? "Previsão indisponível · ver detalhes" : null;
-  const compactEndLabel = forecast?.status === "estimated" && !forecast.overdue && !(estimated && estimate.exhausted)
-    ? `Acaba em ${dateLabel?.slice(0, 5)}`
+  const compactEndLabel = dateLabel && forecast?.status === "estimated" && !forecast.overdue && !(estimated && estimate.exhausted)
+    ? `Acaba em ${dateLabel.slice(0, 5)}`
     : endLabel;
 
   return (

@@ -127,7 +127,8 @@ test("a future medication purchase does not clear today's five-day warning", () 
   const existing = entry("2026-10-01T07:00:00", 20, 0);
   const future = entry("2026-10-07T07:00:00", 60, 0);
   const result = forecast({ kind: "medicamento", unit: "unidade", medication, ...summarize([existing, future], now) }, now);
-  assert.equal(result.daysLeft, 5);
+  assert.equal(result.daysLeft, 4);
+  assert.equal(result.lastCoveredDate, "2026-10-10");
   assert.equal(result.urgent, true);
   assert.equal(result.buyDate, "2026-10-11");
   assert.equal(forecast({ kind: "medicamento", unit: "unidade", medication, total: 20, hasEntries: true, lastRestockedAt: "2026-10-06T12:01:00-03:00" }, now).status, "unavailable");

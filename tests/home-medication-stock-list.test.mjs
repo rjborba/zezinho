@@ -141,14 +141,15 @@ test("home displays the current calculated balance, refill date and color band w
   const record = item({ stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
   try {
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
-    for (const [total, severity] of [[1,"critical"],[3,"soon"],[5,"week"],[6,null],[7,null],[8,null]]) {
+    for (const [total, severity] of [[1,"critical"],[2,"critical"],[3,"soon"],[4,"soon"],[5,"week"],[6,"week"],[7,null],[8,null]]) {
       const html = render([{ ...record, total }]);
       assert.match(html, new RegExp(`<strong>${total}</strong>`));
-      assert.match(html, new RegExp(`${total === 1 ? "Resta" : "Restam"} ${total} ${total === 1 ? "dia" : "dias"}<`));
+      assert.match(html, new RegExp(`${total - 1 === 1 ? "Resta" : "Restam"} ${total - 1} ${total - 1 === 1 ? "dia" : "dias"}<`));
       assert.ok(html.indexOf('class="home-stock-coverage"') < html.indexOf('class="home-stock-balance"'));
       assert.match(html, /Acaba em \d{2}\/\d{2}</);
       assert.doesNotMatch(html, /Repor/);
-      assert.match(html, /28\/10\/2026|30\/10\/2026|01\/11\/2026|02\/11\/2026|03\/11\/2026|04\/11\/2026/);
+      const lastDose = new Date(Date.UTC(2026, 9, 27 + total - 1)).toISOString().slice(0, 10).split("-").reverse().join("/");
+      assert.ok(html.includes(`Acaba em ${lastDose}`));
       if (severity) assert.match(html, new RegExp(`class="home-medication-row stock-urgency-${severity}"`));
       else assert.match(html, /class="home-medication-row"/);
       assert.doesNotMatch(html, /role="dialog"/);
@@ -159,6 +160,12 @@ test("home displays the current calculated balance, refill date and color band w
     assert.match(exhausted, /home-medication-row stock-urgency-critical/);
     assert.match(exhausted, /Estoque estimado esgotado/);
     assert.match(exhausted, /Restam 0 dias</);
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    const partial = render([{ ...record, total: 1.5, medication: { ...medication, stockPerDose: 2 } }]);
+    assert.match(partial, /Restam 0 dias</);
+    assert.match(partial, /Estoque insuficiente para uma dose/);
+    assert.doesNotMatch(partial, /Acaba em/);
+    uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     const unknown = render([{ ...record, medication: { ...medication, stockPerDose: undefined } }]);
     assert.match(unknown, /Previsão indisponível/);
     assert.doesNotMatch(unknown, /home-stock-coverage/);
@@ -199,10 +206,10 @@ test("days of stock on home follow the dose quantity, daily frequency and weekly
   const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
   const cases = [
-    [medication, 6],
-    [{ ...medication, stockPerDose: 2 }, 3],
-    [{ ...medication, posology: { ...medication.posology, timesPerDay: 2, times: ["10:00", "21:00"] } }, 3],
-    [{ ...medication, posology: { ...medication.posology, type: "weekly", daysOfWeek: [1, 3, 5] } }, 15],
+    [medication, 5],
+    [{ ...medication, stockPerDose: 2 }, 2],
+    [{ ...medication, posology: { ...medication.posology, timesPerDay: 2, times: ["10:00", "21:00"] } }, 2],
+    [{ ...medication, posology: { ...medication.posology, type: "weekly", daysOfWeek: [1, 3, 5] } }, 13],
   ];
   try {
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");

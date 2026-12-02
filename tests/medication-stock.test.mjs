@@ -41,16 +41,16 @@ function stock(overrides = {}, medication = {}) {
   };
 }
 
-test("30 pills twice daily cover 15 days and forecast the first uncovered dose", () => {
+test("remaining days end on the last covered dose while the buy deadline stays on the first uncovered dose", () => {
   const result = forecast(stock(), today);
   assert.deepEqual(result, {
-    status: "estimated", buyDate: "2026-10-21", buyTime: "08:00", daysLeft: 15,
+    status: "estimated", buyDate: "2026-10-21", buyTime: "08:00", lastCoveredDate: "2026-10-20", daysLeft: 14,
     urgent: false, overdue: false, quantityPerDose: 1, assumedUnitPerDose: false, approximateTimes: false,
   });
 });
 
 test("the five-day warning is inclusive and counts down from the original entry", () => {
-  for (const [date, days, urgent] of [["2026-10-15", 6, false], ["2026-10-16", 5, true], ["2026-10-17", 4, true], ["2026-10-20", 1, true], ["2026-10-21", 0, true], ["2026-10-25", 0, true]]) {
+  for (const [date, days, urgent] of [["2026-10-14", 6, false], ["2026-10-15", 5, true], ["2026-10-16", 4, true], ["2026-10-19", 1, true], ["2026-10-20", 0, true], ["2026-10-21", 0, true], ["2026-10-25", 0, true]]) {
     const result = forecast(stock(), new Date(`${date}T07:00:00-03:00`));
     assert.equal(result.daysLeft, days, date);
     assert.equal(result.urgent, urgent, date);
@@ -64,7 +64,7 @@ test("leftover stock contributes to coverage and new restock dates reset the for
   // Purchased 30 + 5 remaining = 35, not 30 and not the sum of all past purchases.
   assert.equal(forecast(stock({ total: 35 }), today).buyDate, "2026-10-23");
   assert.equal(forecast(stock({ total: 35 }), today).buyTime, "20:00");
-  assert.equal(forecast(stock({ lastRestockedAt: "2026-10-01T07:00:00-03:00" }), today).daysLeft, 10);
+  assert.equal(forecast(stock({ lastRestockedAt: "2026-10-01T07:00:00-03:00" }), today).daysLeft, 9);
 });
 
 test("dose times exclude doses scheduled before the purchase and are sorted without mutation", () => {
@@ -73,6 +73,8 @@ test("dose times exclude doses scheduled before the purchase and are sorted with
   const result = forecast(item, new Date("2026-10-06T13:00:00-03:00"));
   assert.equal(result.buyDate, "2026-10-07");
   assert.equal(result.buyTime, "20:00");
+  assert.equal(result.lastCoveredDate, "2026-10-07");
+  assert.equal(result.daysLeft, 1);
   assert.equal(JSON.stringify(item), before);
   assert.equal(forecast(stock({ total: 0, lastRestockedAt: "2026-10-06T08:00:01-03:00" }), new Date("2026-10-06T09:00:00-03:00")).buyTime, "20:00");
 });
@@ -81,9 +83,11 @@ test("weekly schedules count only the selected weekdays, including Sunday and fu
   const medication = { posology: { type: "weekly", timesPerDay: 1, times: ["09:00"], daysOfWeek: [1, 3, 5, 1], notes: "" } };
   const result = forecast(stock({ total: 3 }, medication), today);
   assert.equal(result.buyDate, "2026-10-14");
-  assert.equal(result.daysLeft, 8);
+  assert.equal(result.daysLeft, 6);
   const sunday = forecast(stock({ total: 2 }, { posology: { type: "weekly", timesPerDay: 1, times: ["09:00"], daysOfWeek: [0], notes: "" } }), today);
   assert.equal(sunday.buyDate, "2026-10-25");
+  assert.equal(sunday.lastCoveredDate, "2026-10-18");
+  assert.equal(sunday.daysLeft, 12);
 });
 
 test("future starts, inclusive end dates and completed periods avoid unnecessary alerts", () => {
@@ -92,16 +96,16 @@ test("future starts, inclusive end dates and completed periods avoid unnecessary
   assert.equal(forecast(stock({}, { period: { ...range.period, endDate: "2026-10-21" } }), today).status, "estimated");
   const future = forecast(stock({ total: 4 }, { period: { type: "range", startDate: "2026-10-10", endDate: "2026-11-01" } }), today);
   assert.equal(future.buyDate, "2026-10-12");
-  assert.equal(future.daysLeft, 6);
-  assert.equal(future.urgent, false);
+  assert.equal(future.daysLeft, 5);
+  assert.equal(future.urgent, true);
   assert.equal(forecast(stock({ hasEntries: false }, { period: { type: "range", startDate: "2026-10-01", endDate: "2026-10-05" } }), today).status, "ended");
 });
 
 test("explicit quantities per dose, partial pills and count-based dosage do not confuse strength with stock", () => {
-  assert.equal(forecast(stock({ total: 20 }, { stockPerDose: 2 }), today).daysLeft, 5);
-  assert.equal(forecast(stock({ total: 5 }, { stockPerDose: 0.5 }), today).daysLeft, 5);
+  assert.equal(forecast(stock({ total: 20 }, { stockPerDose: 2 }), today).daysLeft, 4);
+  assert.equal(forecast(stock({ total: 5 }, { stockPerDose: 0.5 }), today).daysLeft, 4);
   const capsules = forecast(stock({ total: 20 }, { stockPerDose: undefined, dosage: { amount: 2, unit: "cápsulas" } }), today);
-  assert.equal(capsules.daysLeft, 5);
+  assert.equal(capsules.daysLeft, 4);
   assert.equal(capsules.quantityPerDose, 2);
   assert.equal(capsules.assumedUnitPerDose, false);
   const legacy = forecast(stock({}, { stockPerDose: undefined }), today);
@@ -113,10 +117,10 @@ test("compatible volume, drops and mass consume the actual dose amount", () => {
   const liquid = forecast(stock({ unit: "ml", total: 300 }, { stockPerDose: undefined, dosage: { amount: 5, unit: "ml" } }), today);
   assert.equal(liquid.buyDate, "2026-11-05");
   assert.equal(liquid.quantityPerDose, 5);
-  assert.equal(forecast(stock({ unit: "gotas", total: 20 }, { stockPerDose: undefined, dosage: { amount: 2, unit: "gotas" } }), today).daysLeft, 5);
-  assert.equal(forecast(stock({ unit: "g", total: 0.03 }, { stockPerDose: undefined, dosage: { amount: 5, unit: "mg" } }), today).daysLeft, 3);
+  assert.equal(forecast(stock({ unit: "gotas", total: 20 }, { stockPerDose: undefined, dosage: { amount: 2, unit: "gotas" } }), today).daysLeft, 4);
+  assert.equal(forecast(stock({ unit: "g", total: 0.03 }, { stockPerDose: undefined, dosage: { amount: 5, unit: "mg" } }), today).daysLeft, 2);
   assert.deepEqual(medicationStockPerDose(stock({}, { stockPerDose: undefined, dosage: { amount: 500, unit: "mcg" } }).medication, "mg"), { quantity: 0.5, assumed: false });
-  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).daysLeft, 5);
+  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).daysLeft, 4);
 });
 
 test("unknown concentration, free instructions and missing entries do not fabricate dates", () => {
@@ -137,11 +141,11 @@ test("combination strengths use only the explicit stock quantity per dose", () =
   ] };
   const combination = { dosage, posology: { type: "daily", timesPerDay: 1, times: ["08:00"], notes: "" } };
   const result = forecast(stock({}, combination), today);
-  assert.equal(result.daysLeft, 30);
+  assert.equal(result.daysLeft, 29);
   assert.equal(result.quantityPerDose, 1);
   assert.equal(result.assumedUnitPerDose, false);
-  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 2 }), today).daysLeft, 15);
-  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 0.5 }), today).daysLeft, 60);
+  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 2 }), today).daysLeft, 14);
+  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 0.5 }), today).daysLeft, 59);
   for (const unit of ["unidade", "mg", "g", "ml", "gotas"]) {
     assert.equal(forecast(stock({ unit }, { ...combination, stockPerDose: undefined }), today).status, "unavailable", unit);
   }
@@ -162,16 +166,20 @@ test("legacy schedules use date-only estimates and empty stock is urgent", () =>
   assert.equal(result.buyTime, null);
   assert.equal(result.approximateTimes, true);
   const empty = forecast(stock({ total: 0 }), today);
+  assert.equal(result.lastCoveredDate, "2026-10-20");
+  assert.equal(empty.lastCoveredDate, null);
   assert.equal(empty.daysLeft, 0);
   assert.equal(empty.urgent, true);
 });
 
 test("Recife calendar days are used regardless of the host or browser timezone", () => {
   const result = forecast(stock(), new Date("2026-10-07T01:00:00Z"));
-  assert.equal(result.daysLeft, 15); // Still October 6 in Recife.
-  assert.equal(forecast(stock(), new Date("2026-10-07T03:00:00Z")).daysLeft, 14);
+  assert.equal(result.daysLeft, 14); // Still October 6 in Recife.
+  assert.equal(forecast(stock(), new Date("2026-10-07T03:00:00Z")).daysLeft, 13);
   const leap = forecast(stock({ lastRestockedAt: "2028-02-28T07:00:00-03:00", total: 4 }), new Date("2028-02-28T07:00:00-03:00"));
   assert.equal(leap.buyDate, "2028-03-01");
+  assert.equal(leap.lastCoveredDate, "2028-02-29");
+  assert.equal(leap.daysLeft, 1);
 });
 
 test("invalid or enormous input fails safely without looping across years", () => {
@@ -202,6 +210,9 @@ test("weekly skipping agrees with a simple dose-by-dose calendar reference", () 
         const result = forecast(stock({ total, lastRestockedAt: anchor.toISOString() }, { posology: { type: "weekly", timesPerDay: 2, times: ["20:00", "08:00"], daysOfWeek, notes: "" } }), anchor);
         assert.equal(result.buyDate, reference[total].date, JSON.stringify({ total, daysOfWeek, hour }));
         assert.equal(result.buyTime, reference[total].time);
+        const lastCoveredDate = reference[total - 1]?.date ?? null;
+        assert.equal(result.lastCoveredDate, lastCoveredDate);
+        assert.equal(result.daysLeft, lastCoveredDate ? (Date.parse(lastCoveredDate) - Date.parse("2026-10-06")) / 86_400_000 : 0);
       }
     }
   }
@@ -209,9 +220,9 @@ test("weekly skipping agrees with a simple dose-by-dose calendar reference", () 
 
 test("actual UI renders red at five days, clear text and no alert for covered periods", () => {
   const render = (result) => renderToStaticMarkup(createElement(MedicationRestockStatus, { forecast: result, unit: "unidade" }));
-  const sixDays = render(forecast(stock(), new Date("2026-10-15T07:00:00-03:00")));
+  const sixDays = render(forecast(stock(), new Date("2026-10-14T07:00:00-03:00")));
   assert.doesNotMatch(sixDays, /medication-forecast-urgent/);
-  const fiveDays = render(forecast(stock(), new Date("2026-10-16T07:00:00-03:00")));
+  const fiveDays = render(forecast(stock(), new Date("2026-10-15T07:00:00-03:00")));
   assert.match(fiveDays, /medication-forecast-urgent/);
   assert.match(fiveDays, /Restam 5 dias · comprar em breve/);
   assert.match(fiveDays, /21\/10\/2026 às 08:00/);

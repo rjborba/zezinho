@@ -18,7 +18,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
   const posology = item.medication?.posology;
   const stockPerDose = item.medication?.stockPerDose;
   const deadline = estimated && !estimate.exhausted
-    ? forecast?.status === "estimated" ? forecast.buyDate : forecast?.status === "covered" ? forecast.endDate : null
+    ? forecast?.status === "estimated" ? forecast.lastCoveredDate : forecast?.status === "covered" ? forecast.endDate : null
     : null;
 
   return (
@@ -47,6 +47,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
             </div>}
           </div>
           <p className="medication-detail-note">{estimate.exhausted ? "Estoque estimado esgotado. " : ""}{estimate.scheduledReference ? "Projeção com base no saldo agendado e nos horários cadastrados." : "Estimativa pelos horários cadastrados."} Não confirma que as doses foram administradas.</p>
+          {forecast?.status === "estimated" && !estimate.exhausted && !forecast.lastCoveredDate && <p className="medication-detail-note">Estoque insuficiente para uma dose.</p>}
           {forecast?.status === "unavailable" && <p className="medication-detail-note">{forecast.message}</p>}
         </>
       ) : (
