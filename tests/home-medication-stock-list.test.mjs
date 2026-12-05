@@ -144,7 +144,7 @@ test("home displays the current calculated balance, refill date and color band w
     for (const [total, severity] of [[1,"critical"],[2,"critical"],[3,"soon"],[4,"soon"],[5,"week"],[6,"week"],[7,null],[8,null]]) {
       const html = render([{ ...record, total }]);
       assert.match(html, new RegExp(`<strong>${total}</strong>`));
-      assert.match(html, new RegExp(`${total === 1 ? "Acaba hoje" : `Acaba em ${total - 1} ${total === 2 ? "dia" : "dias"}`}<`));
+      assert.match(html, new RegExp(`${total === 1 ? "Acaba hoje" : total === 2 ? "Acaba amanhã" : `Acaba em ${total - 1} dias`}<`));
       assert.ok(html.indexOf('class="home-stock-coverage"') < html.indexOf('class="home-stock-balance"'));
       assert.match(html, /Acaba em \d{2}\/\d{2}</);
       assert.doesNotMatch(html, /Repor/);

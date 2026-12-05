@@ -21,7 +21,7 @@ export function MedicationStockQuantity({ item, estimate, forecast, onOpen }: {
   const coverageLabel = daysLeft === null ? null
     : estimated && estimate.exhausted ? "Estoque esgotado"
     : forecast?.status === "estimated" && !forecast.lastCoveredDate ? "Estoque insuficiente"
-    : daysLeft === 0 ? "Acaba hoje" : `Acaba em ${daysLeft} ${daysLeft === 1 ? "dia" : "dias"}`;
+    : daysLeft === 0 ? "Acaba hoje" : daysLeft === 1 ? "Acaba amanhã" : `Acaba em ${daysLeft} dias`;
   const endLabel = estimated && estimate.exhausted ? "Estoque estimado esgotado"
     : forecast?.status === "estimated" ? dateLabel ? `Acaba em ${dateLabel}` : "Estoque insuficiente para uma dose"
     : forecast?.status === "covered" ? "Suficiente até o fim do tratamento"

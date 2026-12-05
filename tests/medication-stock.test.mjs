@@ -225,6 +225,8 @@ test("actual UI renders red at five days, clear text and no alert for covered pe
   const fiveDays = render(forecast(stock(), new Date("2026-10-15T07:00:00-03:00")));
   assert.match(fiveDays, /medication-forecast-urgent/);
   assert.match(fiveDays, /Acaba em 5 dias · comprar em breve/);
+  assert.match(render(forecast(stock(), new Date("2026-10-19T07:00:00-03:00"))), /Acaba amanhã/);
+  assert.match(render(forecast(stock(), new Date("2026-10-20T07:00:00-03:00"))), /Acaba hoje/);
   assert.match(fiveDays, /21\/10\/2026 às 08:00/);
   assert.match(render(forecast(stock(), new Date("2026-10-21T09:00:00-03:00"))), /Comprar agora/);
   const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));

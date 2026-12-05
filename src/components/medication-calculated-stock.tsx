@@ -34,7 +34,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
               <span className="medication-stock-metric-label">Duração prevista</span>
               <strong className="medication-stock-days">{estimate.exhausted ? "Estoque esgotado" : daysLeft !== null
                 ? forecast?.status === "estimated" && !forecast.lastCoveredDate ? "Estoque insuficiente"
-                  : daysLeft === 0 ? "Acaba hoje" : `Acaba em ${daysLeft} ${daysLeft === 1 ? "dia" : "dias"}`
+                  : daysLeft === 0 ? "Acaba hoje" : daysLeft === 1 ? "Acaba amanhã" : `Acaba em ${daysLeft} dias`
                 : forecast?.status === "covered" ? "Até o fim do tratamento"
                 : forecast?.status === "ended" ? "Tratamento encerrado" : "Sem previsão"}</strong>
             </div>
