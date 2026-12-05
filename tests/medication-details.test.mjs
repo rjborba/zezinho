@@ -178,7 +178,7 @@ test("details show live calculated stock, remaining days and run-out date instea
     const html = renderStock(stockRecord());
     assert.match(html, /Saldo estimado agora/);
     assert.match(html, /<strong>22 un\.<\/strong>/);
-    assert.match(html, /Restam 11 dias/);
+    assert.match(html, /Acaba em 11 dias/);
     assert.match(html, /dateTime="2026-11-07">07\/11\/2026/);
     assert.doesNotMatch(html, /<strong>23 un\.<\/strong>/);
     uiNow = Date.parse("2026-10-27T21:00:00-03:00");
@@ -187,7 +187,7 @@ test("details show live calculated stock, remaining days and run-out date instea
     assert.match(details, /aria-label="Estoque calculado"/);
     assert.match(details, /<strong>21 un\.<\/strong>/);
     const empty = renderStock(stockRecord({ total: 1 }));
-    assert.match(empty, /Restam 0 dias/);
+    assert.match(empty, /Estoque esgotado/);
     assert.match(empty, /<strong>0 un\.<\/strong>/);
     assert.match(empty, /stock-urgency-critical/);
     assert.match(empty, /Estoque estimado esgotado/);
@@ -216,11 +216,13 @@ test("stock details show the last available dose date and no future date for an 
     const medication = { ...stockRecord().medication,
       posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" } };
     const html = renderStock(stockRecord({ medication, total: 3 }));
-    assert.match(html, /Restam 2 dias/);
+    assert.match(html, /Acaba em 2 dias/);
     assert.match(html, /dateTime="2026-10-29">29\/10\/2026/);
     assert.doesNotMatch(html, /30\/10\/2026/);
+    assert.match(renderStock(stockRecord({ medication, total: 2 })), /Acaba em 1 dia/);
+    assert.match(renderStock(stockRecord({ medication, total: 1 })), /Acaba hoje/);
     const partial = renderStock(stockRecord({ medication, total: 0.5 }));
-    assert.match(partial, /Restam 0 dias/);
+    assert.match(partial, /Estoque insuficiente/);
     assert.match(partial, /Estoque insuficiente para uma dose/);
     assert.doesNotMatch(partial, /Acaba em|Estoque estimado esgotado/);
   } finally { uiNow = null; }

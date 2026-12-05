@@ -102,7 +102,7 @@ test("the compact balance shows live estimated units and opens an auditable refe
   try {
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     assert.match(render([record]), /<strong>22<\/strong>/);
-    assert.match(render([record]), /class="home-stock-coverage">Restam 11 dias<\/strong>/);
+    assert.match(render([record]), /class="home-stock-coverage">Acaba em 11 dias<\/strong>/);
     assert.doesNotMatch(render([record]), /estimadas|registradas/);
     uiNow = Date.parse("2026-10-27T21:00:00-03:00");
     assert.match(render([record]), /<strong>21<\/strong>/);
@@ -144,7 +144,7 @@ test("home displays the current calculated balance, refill date and color band w
     for (const [total, severity] of [[1,"critical"],[2,"critical"],[3,"soon"],[4,"soon"],[5,"week"],[6,"week"],[7,null],[8,null]]) {
       const html = render([{ ...record, total }]);
       assert.match(html, new RegExp(`<strong>${total}</strong>`));
-      assert.match(html, new RegExp(`${total - 1 === 1 ? "Resta" : "Restam"} ${total - 1} ${total - 1 === 1 ? "dia" : "dias"}<`));
+      assert.match(html, new RegExp(`${total === 1 ? "Acaba hoje" : `Acaba em ${total - 1} ${total === 2 ? "dia" : "dias"}`}<`));
       assert.ok(html.indexOf('class="home-stock-coverage"') < html.indexOf('class="home-stock-balance"'));
       assert.match(html, /Acaba em \d{2}\/\d{2}</);
       assert.doesNotMatch(html, /Repor/);
@@ -159,10 +159,10 @@ test("home displays the current calculated balance, refill date and color band w
     assert.match(exhausted, /<strong>0<\/strong>/);
     assert.match(exhausted, /home-medication-row stock-urgency-critical/);
     assert.match(exhausted, /Estoque estimado esgotado/);
-    assert.match(exhausted, /Restam 0 dias</);
+    assert.match(exhausted, /Estoque esgotado</);
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
     const partial = render([{ ...record, total: 1.5, medication: { ...medication, stockPerDose: 2 } }]);
-    assert.match(partial, /Restam 0 dias</);
+    assert.match(partial, /Estoque insuficiente</);
     assert.match(partial, /Estoque insuficiente para uma dose/);
     assert.doesNotMatch(partial, /Acaba em/);
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
@@ -187,7 +187,7 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     uiNow = Date.parse("2026-10-26T20:00:00-03:00");
     const html = render([record]);
     assert.match(html, /<strong>24<\/strong>/);
-    assert.match(html, /Restam 12 dias</);
+    assert.match(html, /Acaba em 12 dias</);
     assert.match(html, /Acaba em 07\/11</);
     assert.doesNotMatch(html, /sem entrada/);
     openDetails = true;
@@ -216,7 +216,7 @@ test("days of stock on home follow the dose quantity, daily frequency and weekly
     for (const [details, days] of cases) {
       const html = render([item({ total: 6, stockReferenceAt: referenceAt, medication: details,
         medicationHistory: [{ effectiveAt: referenceAt, medication: details, unit: "unidade" }] })]);
-      assert.match(html, new RegExp(`class="home-stock-coverage">Restam ${days} dias</strong>`));
+      assert.match(html, new RegExp(`class="home-stock-coverage">Acaba em ${days} dias</strong>`));
     }
   } finally { uiNow = null; }
 });

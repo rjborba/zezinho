@@ -60,8 +60,8 @@ export function MedicationRestockStatus({ forecast, unit }: { forecast: Forecast
             : forecast.overdue
               ? "Comprar agora · estoque estimado esgotado"
               : forecast.daysLeft === 0
-                ? "Comprar hoje"
-                : `Restam ${forecast.daysLeft} ${forecast.daysLeft === 1 ? "dia" : "dias"}${urgent ? " · comprar em breve" : ""}`}
+                ? "Acaba hoje"
+                : `Acaba em ${forecast.daysLeft} ${forecast.daysLeft === 1 ? "dia" : "dias"}${urgent ? " · comprar em breve" : ""}`}
         </strong>
       </p>
       {forecast.status === "covered" ? (
