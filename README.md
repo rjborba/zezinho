@@ -61,6 +61,25 @@ A migração `20261027000435_add_medication_schedule_history.sql` registra as po
 
 A previsão de compra é uma estimativa, não um registro de doses tomadas. Ela usa o total da última entrada (comprado + saldo anterior) e conta as doses previstas desde essa data, no fuso de Recife. Informe a quantidade de estoque por dose no cadastro para representar, por exemplo, 2 comprimidos de 500 mg por tomada. Sem esse valor, dosagem em comprimidos/cápsulas ou unidades compatíveis é usada diretamente; estoque em unidades com dosagem em mg considera 1 unidade por dose, com essa hipótese indicada na tela. Posologia livre ou unidades incompatíveis precisam de informações adicionais; não há conversão de mg em ml/gotas nem interpretação automática das orientações. Um estoque que cobre o fim do período de uso não gera alerta de recompra. O contador se atualiza enquanto a página está aberta.
 
+## Consulta direta da previsão de estoque
+
+A função administrativa `public.get_medication_stock_forecast()` retorna somente medicamentos ativos, ordenados por urgência e pela primeira dose prevista que o estoque não cobre. Usa os saldos de compras/ajustes, desconta o consumo conforme cada versão da posologia e considera horários de Recife, dias da semana, doses fracionadas e o período de uso. Ela não modifica estoque nem registra doses como administradas.
+
+```sql
+select name, estimated_remaining,
+  first_uncovered_at at time zone 'America/Recife' as primeira_dose_sem_estoque,
+  days_left, status, note
+from public.get_medication_stock_forecast();
+```
+
+Para buscar apenas os próximos sete dias, acrescente `where status = 'estimated' and days_left <= 7`. O parâmetro opcional `p_at` permite uma data de referência reproduzível: `public.get_medication_stock_forecast('2026-11-15T22:00:00-03:00')`. A função não antecipa compras futuras; uma projeção para uma data futura usa somente os movimentos e as posologias já cadastrados.
+
+`estimated_remaining` é o saldo atual estimado. `first_uncovered_at` é o prazo para reposição, e não o horário da última dose disponível. Nesta consulta administrativa, `days_left` conta os dias até esse prazo; na interface, “Acaba hoje”, “Acaba amanhã” e “Acaba em x dias” usam a última dose disponível. Portanto, esses contadores podem ser diferentes. `exhausted` identifica saldo estimado zero; esses medicamentos vêm primeiro. Os estados `covered` (saldo cobre o tratamento), `ended` (período encerrado) e `unavailable` (dados insuficientes ou uso conforme necessidade) aparecem depois das previsões com data. `note` explica estimativas indisponíveis. `stock_reference_at`, `stock_reference_quantity` e `scheduled_reference` permitem conferir a referência usada.
+
+A função e os auxiliares de cálculo são `SECURITY INVOKER`, com execução restrita ao proprietário e `service_role`. A integração administrativa pode usar SQL ou `supabase.rpc('get_medication_stock_forecast')`; o aplicativo com chave publicável não ganha acesso a essa RPC. As políticas e os dados existentes permanecem sob as permissões de cada chamador.
+
+Para validar o cálculo contra o TypeScript do aplicativo, execute `node scripts/check-medication-forecast.mjs` e rode o SQL gerado no banco com as migrações aplicadas. O verificador compara saldos e prazos de reposição, convertendo o contador do aplicativo para a regra administrativa. Ele usa apenas cenários sintéticos e não grava dados. `tests/medication-stock-forecast.sql` verifica a consulta integrada, ordenação, compras futuras, arquivamento e permissões, com rollback de todas as suas inserções.
+
 ## Rodar localmente
 
 ```bash
