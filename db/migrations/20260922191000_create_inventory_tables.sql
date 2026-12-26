@@ -1,5 +1,5 @@
 -- Shared, no-login inventory for the first app version.
--- Add Supabase Auth and owner columns before storing sensitive data.
+-- The current application enforces shared-password access on the server.
 
 create table public.items (
   id uuid primary key default gen_random_uuid(),

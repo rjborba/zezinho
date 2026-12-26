@@ -8,9 +8,9 @@ import { summarizeStockEntries } from "@/lib/inventory-stock";
 import { requireAccess } from "@/lib/require-access";
 import type { InventoryData, StockEntry } from "@/lib/types";
 
-const demoItems: InventoryData["items"] = [
+const sampleItems: InventoryData["items"] = [
   {
-    id: "demo-fralda",
+    id: "sample-fralda",
     name: "Fralda",
     unit: "unidade",
     kind: "item",
@@ -24,7 +24,7 @@ const demoItems: InventoryData["items"] = [
     createdAt: new Date().toISOString(),
   },
   {
-    id: "demo-lenco",
+    id: "sample-lenco",
     name: "Lenço umedecido",
     unit: "unidade",
     kind: "item",
@@ -38,7 +38,7 @@ const demoItems: InventoryData["items"] = [
     createdAt: new Date().toISOString(),
   },
   {
-    id: "demo-sabonete",
+    id: "sample-sabonete",
     name: "Sabonete",
     unit: "unidade",
     kind: "item",
@@ -53,9 +53,9 @@ const demoItems: InventoryData["items"] = [
   },
 ];
 
-const demoArchivedItems: InventoryData["archivedItems"] = [
+const sampleArchivedItems: InventoryData["archivedItems"] = [
   {
-    id: "demo-algodao",
+    id: "sample-algodao",
     name: "Algodão",
     unit: "unidade",
     kind: "item",
@@ -70,11 +70,11 @@ const demoArchivedItems: InventoryData["archivedItems"] = [
   },
 ];
 
-const demoEntries: InventoryData["recentEntries"] = [
+const sampleEntries: InventoryData["recentEntries"] = [
   {
-    id: "demo-entry-fralda",
+    id: "sample-entry-fralda",
     entryType: "purchase",
-    itemId: "demo-fralda",
+    itemId: "sample-fralda",
     itemName: "Fralda",
     unit: "unidade",
     kind: "item",
@@ -155,9 +155,9 @@ export async function getInventory(): Promise<InventoryData> {
 
   if (!isDatabaseConfigured()) {
     return {
-      items: demoItems,
-      archivedItems: demoArchivedItems,
-      recentEntries: demoEntries,
+      items: sampleItems,
+      archivedItems: sampleArchivedItems,
+      recentEntries: sampleEntries,
       nextScheduledEntryAt: null,
       configured: false,
       error: false,

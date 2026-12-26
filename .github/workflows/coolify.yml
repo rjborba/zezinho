@@ -1,9 +1,9 @@
-name: Coolify demo checks
+name: Zezinho checks
 
 on:
   push:
     branches:
-      - coolify/demo
+      - main
 
 permissions:
   contents: read

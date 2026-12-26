@@ -5,8 +5,8 @@ export function SetupNotice() {
     <aside className="setup-notice">
       <Database aria-hidden="true" size={20} />
       <div>
-        <strong>Modo de demonstração</strong>
-        <p>Conecte o PostgreSQL para salvar seus dados de verdade.</p>
+        <strong>Dados de exemplo</strong>
+        <p>Configure o PostgreSQL para salvar alterações.</p>
       </div>
     </aside>
   );

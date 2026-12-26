@@ -2,10 +2,10 @@
 set -euo pipefail
 
 repository=https://github.com/rjborba/zezinho.git
-branch=coolify/demo
+branch=main
 service=byobxxejksvtnbkkzio4ocv0
 app="app-$service"
-public_url=https://zezinho-demo.168-75-100-34.sslip.io
+public_url=https://zezinho.168-75-100-34.sslip.io
 
 docker() { sudo -n docker "$@"; }
 running_revision() {
@@ -19,7 +19,7 @@ sha="$(git ls-remote --exit-code "$repository" "refs/heads/$branch" | cut -f1)"
 # This repository is public. The checks API requires no credentials.
 runs="$(curl --fail --silent --show-error --max-time 15 --get \
   --data-urlencode "head_sha=$sha" --data-urlencode "branch=$branch" --data-urlencode "event=push" \
-  https://api.github.com/repos/rjborba/zezinho/actions/workflows/coolify-demo.yml/runs)"
+  https://api.github.com/repos/rjborba/zezinho/actions/workflows/coolify.yml/runs)"
 if ! python3 -c '
 import json, sys
 commit = sys.argv[1]

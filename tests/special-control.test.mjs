@@ -63,7 +63,7 @@ test("inventory selects and exposes special-control flags without changing stock
   assert.equal(JSON.stringify(rows), before);
 });
 
-test("demo records explicitly default to no special-control flag", async () => {
+test("sample records explicitly default to no special-control flag", async () => {
   const { getInventory } = loadSource("lib/inventory.ts", {
     "next/cache": { cacheLife() {}, cacheTag() {} },
     "next/server": { connection: async () => {} },

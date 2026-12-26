@@ -31,7 +31,7 @@ O logo usa uma ilustração cartoon personalizada do Zezinho.
 - Interface responsiva, otimizada para celular
 - Resumo denso de medicamentos no Início, com princípio ativo, nomes comerciais, dosagem e quantidade em estoque, sem blocos repetidos de reposição ou consumo
 - PostgreSQL com acesso direto via Drizzle no servidor
-- Projeto pronto para publicar na Vercel
+- Implantação no Coolify a partir do branch `main`
 
 A posologia é informativa: não gera recomendações médicas nem baixa automática de estoque. Medicamentos também podem ser editados e arquivados.
 
@@ -88,7 +88,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Sem `ZEZINHO_DATABASE_URL`, o app abre em modo de demonstração. Com o banco configurado, o login compartilhado é obrigatório.
+Sem `ZEZINHO_DATABASE_URL`, a interface mostra dados de exemplo. Com o banco configurado, o login compartilhado é obrigatório.
 
 Para verificar validações e tipos: `npm test`, `npm run lint` e `npm run build`.
 
@@ -98,6 +98,6 @@ Para verificar as restrições de dosagem no banco, execute `tests/medication-do
 
 Aplique os arquivos de `db/migrations/` em ordem. Eles são a fonte do esquema, das políticas de acesso, das restrições e dos gatilhos. As definições Drizzle mapeiam as tabelas existentes para consultas tipadas.
 
-No Coolify, configure `ZEZINHO_DATABASE_URL` como variável de execução. O usuário de conexão da demo herda as permissões do papel `anon` e tem acesso ao banco da demo. Configure também o hash da senha compartilhada e a chave de sessão conforme `.env.example`.
+No Coolify, configure `ZEZINHO_DATABASE_URL` como variável de execução. O usuário de conexão do aplicativo herda as permissões do papel `anon`. Configure também o hash da senha compartilhada e a chave de sessão conforme `.env.example`.
 
-O ambiente de teste acompanha o branch `coolify/demo`. O Coolify atualiza o Next.js após os checks do GitHub e mantém o volume PostgreSQL entre deploys.
+Um push no `main` executa o workflow `Zezinho checks` no GitHub. Na VPS, o timer `zezinho-coolify.timer` consulta o resultado a cada 90 segundos e só envia ao Coolify o commit exato aprovado. O deploy atualiza o Next.js e preserva o volume PostgreSQL.
