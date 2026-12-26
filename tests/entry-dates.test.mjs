@@ -17,6 +17,7 @@ function sourceLoader(overrides = {}, globals = {}) {
     const result = { exports: {} };
     runInThisContext(`(function(require, module, exports, Date, document, setTimeout, clearTimeout) { ${compiled}\n})`)((specifier) => {
       if (specifier in overrides) return overrides[specifier];
+    if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
       if (specifier.startsWith("@/")) return load(`${specifier.slice(2)}.${specifier.startsWith("@/components/") ? "tsx" : "ts"}`);
       assert.ok(["react", "react/jsx-runtime", "lucide-react"].includes(specifier), specifier);
       return require(specifier);

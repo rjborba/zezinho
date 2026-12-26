@@ -2638,3 +2638,27 @@ body:has(dialog[open]) {
     transition-duration: 0.01ms !important;
   }
 }
+
+.access-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+
+.access-card {
+  width: min(100%, 400px);
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--surface);
+}
+
+.access-card h1 {
+  margin: 0 0 20px;
+  font-size: 1.6rem;
+}
+
+.access-logout {
+  margin-left: auto;
+}

@@ -6,6 +6,7 @@ import type { ActionState } from "@/lib/action-state";
 import { parseCatalogForm } from "@/lib/catalog-validation";
 import { entryTimestampForUpdate, parseEntryDateTime } from "@/lib/entry-dates";
 import { parseStockEntryAmounts } from "@/lib/stock-entry-validation";
+import { requireAccess } from "@/lib/require-access";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isCountUnit } from "@/lib/units";
 
@@ -20,6 +21,7 @@ export async function createItemAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return configurationError();
 
   const parsed = parseCatalogForm(formData);
@@ -47,6 +49,7 @@ export async function updateItemAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return configurationError();
 
   const itemId = String(formData.get("itemId") ?? "");
@@ -89,6 +92,7 @@ export async function createEntryAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return configurationError();
 
   const itemId = String(formData.get("itemId") ?? "");
@@ -156,6 +160,7 @@ export async function updateEntryAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return configurationError();
 
   const entryId = String(formData.get("entryId") ?? "");
@@ -230,6 +235,7 @@ export async function updateEntryAction(
 }
 
 export async function deleteEntryAction(formData: FormData): Promise<void> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return;
 
   const entryId = String(formData.get("entryId") ?? "");
@@ -251,6 +257,7 @@ export async function deleteEntryAction(formData: FormData): Promise<void> {
 }
 
 export async function setItemArchivedAction(formData: FormData): Promise<void> {
+  await requireAccess();
   if (!isSupabaseConfigured()) return;
 
   const itemId = String(formData.get("itemId") ?? "");

@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 
 import { summarizeStockEntries, type InventoryEntryRow } from "@/lib/inventory-stock";
+import { requireAccess } from "@/lib/require-access";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { InventoryData, MedicationDetails, RecordKind, StockEntry, StockEntryType, StockUnit } from "@/lib/types";
 
@@ -137,6 +138,7 @@ export async function getInventory(): Promise<InventoryData> {
   // Cache the database snapshot, not which entries have already happened.
   // Scheduled entries must activate even when no database write occurs.
   await connection();
+  await requireAccess();
 
   if (!isSupabaseConfigured()) {
     return {

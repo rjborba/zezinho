@@ -18,6 +18,7 @@ function loadSource(path, overrides, modules = new Map()) {
   const result = { exports: {} };
   runInThisContext(`(function(require, module, exports) { ${compiled}\n})`)((specifier) => {
     if (specifier in overrides) return overrides[specifier];
+    if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`, overrides, modules);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`, overrides, modules);
     assert.ok(["react", "react/jsx-runtime", "lucide-react"].includes(specifier), specifier);
