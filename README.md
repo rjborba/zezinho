@@ -71,7 +71,9 @@ A nova propriedade opcional `medication.intake` guarda quantidade, unidade e mod
 
 **Decisões de interface.** A separação entre produto, tomada e agenda segue a [referência da Apple](https://support.apple.com/en-us/105064). O estoque ao fim do cadastro segue a prioridade de [reposição do Medisafe](https://help-center.medisafe.com/en/articles/8103161-can-i-get-reminded-when-it-is-time-to-refill-my-med). A tela Hoje destaca o próximo horário e abre a agenda, com alertas de reposição em texto e cor, inspirados no foco em rotina do [MyTherapy](https://www.mytherapyapp.com/). Não há envio de lembretes.
 
-A integração usa [shadcn/ui para Next](https://ui.shadcn.com/docs/installation/next) com [Tailwind v4](https://ui.shadcn.com/docs/tailwind-v4). Card, Badge, Input e Button vêm do registro oficial `new-york-v4` em `src/components/ui`, com `cn` local e Slot do pacote específico do Radix. As cores usam os tokens do Zezinho. A migração é parcial. `globals.css` ainda cuida da moldura, diálogos nativos, controles de formulário, partes das listas, grade da agenda e cores de urgência. O A4 mantém seu módulo CSS.
+**Forma e unidade.** A lista inclui “Outra forma” para texto livre. Comprimido e cápsula, inclusive plurais e variantes de caixa ou acento reconhecidas, aparecem como sufixo na tomada. “Usar unidade diferente” abre a escolha explícita. Soluções e outras formas ambíguas exigem escolher a unidade. Não há conversão entre mL e gotas. A edição de forma mantém o texto legado ou a ausência de forma até alteração explícita. A troca exige confirmar que a tomada e o desconto permanecem registrados. Revise divergências em Posologia ou Estoque por dose. Essa mudança reaproveita o JSON existente e dispensa nova migração.
+
+A aplicação usa Tailwind CSS v4 e shadcn/ui adaptado ao Zezinho. Consulte o [inventário de rotas, componentes e exceções de CSS](docs/interface.md).
 
 ## Consulta direta da previsão de estoque
 

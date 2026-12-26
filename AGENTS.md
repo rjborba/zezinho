@@ -21,3 +21,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - O Zezinho no Coolify usa PostgreSQL na VPS com acesso direto via Drizzle. As migrações ficam em `db/migrations/`.
 - Para consultas administrativas, use o acesso de leitura ao PostgreSQL do serviço Zezinho. Confirme o banco ativo antes de consultar e preserve as permissões restritas das funções administrativas.
 - Nunca registre chaves, tokens, senhas ou outras credenciais neste arquivo.
+
+## Interface e regressões
+
+- Siga [o inventário e o padrão da interface](docs/interface.md). Use Tailwind v4, tokens do Zezinho e os componentes locais shadcn/ui em `src/components/ui`. Reutilize `Modal` e os controles semânticos existentes. Mantenha `globals.css` restrito a tokens, base e necessidades do documento. Documente exceções técnicas como a paginação A4.
+- Preserve marca, navegação e rotina, acessibilidade, foco e rolagem dos diálogos, PWA e impressão. Ao mudar comportamento, observe o teste falhar antes da implementação e valide a suíte depois. Confira laptop e celular de 390 px com dados sintéticos em sandbox.
+- Preserve `productForm` legado, inclusive ausente. Só derive a unidade de tomada para equivalências inequívocas. Nunca deduza consumo pela concentração ou converta saldos ao mudar a forma. Exija confirmação para divergências ao editar.
