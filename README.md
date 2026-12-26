@@ -96,7 +96,7 @@ Para verificar as restrições de dosagem no banco, execute `tests/medication-do
 
 ## Configurar o PostgreSQL na VPS
 
-Aplique os arquivos de `supabase/migrations/` em ordem. Eles são a fonte do esquema, das políticas de acesso, das restrições e dos gatilhos. As definições Drizzle mapeiam as tabelas existentes para consultas tipadas.
+Aplique os arquivos de `db/migrations/` em ordem. Eles são a fonte do esquema, das políticas de acesso, das restrições e dos gatilhos. As definições Drizzle mapeiam as tabelas existentes para consultas tipadas.
 
 No Coolify, configure `ZEZINHO_DATABASE_URL` como variável de execução. O usuário de conexão da demo herda as permissões do papel `anon` e tem acesso ao banco da demo. Configure também o hash da senha compartilhada e a chave de sessão conforme `.env.example`.
 
