@@ -72,6 +72,9 @@ add("today's dose already deducted, last tablet tomorrow", item(daily, { total: 
 const weekly = regimen({ posology: { type: "weekly", timesPerDay: 1, times: ["10:00"], daysOfWeek: [2], notes: "" } });
 add("last weekly tablet today, replenish next week", item(weekly, { total: 1 }), "2026-10-27T09:00:00-03:00");
 add("reference dose already included", item(regimen(), { stockReferenceAt: "2026-10-27T10:00:00-03:00" }));
+add("explicit half tablet", item(regimen({ stockPerDose: 0.5, intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } })));
+add("intake with manual loss", item(regimen({ stockPerDose: 1, intake: { amount: 0.5, unit: "comprimido", stockMode: "manual" } })));
+add("missing consumption in mg", item(regimen({ stockPerDose: undefined }), { unit: "mg" }));
 add("fractional stock", item(regimen({ stockPerDose: 0.5 }), { total: 1.5 }));
 add("partial dose cannot cover next administration", item(regimen({ stockPerDose: 2 }), { total: 3 }));
 add("zero stock", item(regimen(), { total: 0 }));
@@ -129,7 +132,7 @@ add("same time versions", item(regimen({ stockPerDose: 2 }), {
 }));
 for (const [unit, dosage] of [["ml", { amount: 10, unit: "ml" }], ["mg", { amount: 0.5, unit: "g" }], ["unidade", { amount: 2, unit: "cápsulas" }]]) {
   const medication = regimen({ stockPerDose: undefined, dosage });
-  add(`compatible dosage ${unit}`, item(medication, {
+  add(`unconfirmed strength ${unit}`, item(medication, {
     unit, total: 5000, medicationHistory: [{ effectiveAt: base, medication, unit }],
   }));
 }

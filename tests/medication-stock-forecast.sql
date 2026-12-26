@@ -13,6 +13,9 @@ declare
   prefix text := 'Forecast QA ' || gen_random_uuid() || ' ';
   medication jsonb := '{"dosage":{"amount":400,"unit":"mg"},"stockPerDose":1,"administrationRoute":"oral","customRoute":"","posology":{"type":"daily","timesPerDay":1,"times":["10:00"],"notes":""},"period":{"type":"indefinite"}}';
 begin
+  if inventory_internal.medication_schedule(medication - 'stockPerDose', 'mg')->>'quantity' is not null then
+    raise exception 'Strength must not become consumption';
+  end if;
   if has_function_privilege('anon','public.get_medication_stock_forecast(timestamptz)','execute')
     or has_function_privilege('authenticated','public.get_medication_stock_forecast(timestamptz)','execute')
     or has_schema_privilege('anon','inventory_internal','usage')

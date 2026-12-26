@@ -13,7 +13,7 @@ export function MedicationStockQuantity({ item, estimate, forecast, onOpen }: {
   const estimated = estimate?.status === "estimated";
   const quantity = estimated ? estimate.remaining : item.total;
   const hasQuantity = estimated || item.hasEntries;
-  const remainingLabel = quantity === 1 ? "Resta" : "Restam";
+  const remainingLabel = !estimated ? "Referência" : quantity === 1 ? "Resta" : "Restam";
   const scheduled = item.scheduledStockAdjustment;
   const dateLabel = forecast?.status === "estimated" ? forecast.lastCoveredDate?.split("-").reverse().join("/") : null;
   const daysLeft = estimated && estimate.exhausted ? 0

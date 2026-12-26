@@ -1,4 +1,3 @@
-import { dosageComponents } from "@/lib/medications";
 import type { InventoryItem, MedicationDetails, StockUnit } from "@/lib/types";
 
 export type MedicationStock = Pick<InventoryItem, "kind" | "medication" | "unit" | "total" | "hasEntries" | "lastRestockedAt" | "stockReferenceAt" | "medicationHistory" | "scheduledStockAdjustment">;
@@ -35,34 +34,11 @@ function localCalendar(date: Date): { day: number; seconds: number } | null {
   return day === null ? null : { day, seconds: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second) };
 }
 
-// Stock is not necessarily the strength printed on a tablet. Never convert
-// mg to ml/drops, or infer a liquid concentration, from the dosage alone.
-export function medicationStockPerDose(medication: MedicationDetails, unit: StockUnit): { quantity: number; assumed: boolean } | null {
-  const explicit = medication.stockPerDose;
-  if (explicit !== undefined) {
-    return Number.isFinite(explicit) && explicit > 0 ? { quantity: explicit, assumed: false } : null;
-  }
-  const components = dosageComponents(medication);
-  // Ingredient strengths cannot determine how much stock a combination consumes.
-  if (components.length !== 1) return null;
-  const amount = components[0].amount;
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const dosageUnit = components[0].unit.trim().toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{Diacritic}/gu, "");
-  if (unit === "unidade") {
-    if (["unidade", "unidades", "comprimido", "comprimidos", "capsula", "capsulas"].includes(dosageUnit)) {
-      return { quantity: amount, assumed: false };
-    }
-    // Legacy tablet records lack a count per dose. Surface this assumption
-    // in the UI and let the user confirm/override it in the medication editor.
-    return ["mg", "g", "mcg", "ui"].includes(dosageUnit) ? { quantity: 1, assumed: true } : null;
-  }
-  if (dosageUnit === unit) return { quantity: amount, assumed: false };
-  const massInMg: Record<string, number> = { mg: 1, g: 1000, mcg: 0.001 };
-  if ((unit === "mg" || unit === "g") && massInMg[dosageUnit] !== undefined) {
-    return { quantity: amount * massInMg[dosageUnit] / massInMg[unit], assumed: false };
-  }
-  return null;
-}
+// Older callers pass the unit. Only confirmed consumption matters here.
+export const medicationStockPerDose: (
+  medication: MedicationDetails, unit?: StockUnit,
+) => { quantity: number; assumed: false } | null = ({ stockPerDose: quantity }) =>
+  quantity !== undefined && Number.isFinite(quantity) && quantity > 0 ? { quantity, assumed: false } : null;
 
 function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): MedicationRestockForecast | null {
   const medication = item.medication;
@@ -92,7 +68,7 @@ function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): M
   if (!Number.isInteger(frequency) || frequency < 1 || frequency > 99 || !days.length || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
     return unavailable("Revise a frequência da posologia para calcular a próxima compra.");
   }
-  const consumption = medicationStockPerDose(medication, item.unit);
+  const consumption = medicationStockPerDose(medication);
   if (!consumption) return unavailable("Informe no cadastro a quantidade de estoque usada por dose para calcular a próxima compra.");
 
   const times = posology.times;
@@ -212,8 +188,8 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
   }
   if (item.kind !== "medicamento" || !item.medication) return unavailable("Cadastro de medicamento incompleto.");
   if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem desconto automático. Confira o saldo manualmente.");
-  const currentConsumption = medicationStockPerDose(item.medication, item.unit);
-  if (!currentConsumption || currentConsumption.assumed) return unavailable("Confirme a quantidade de estoque por tomada no cadastro para calcular a estimativa.");
+  const currentConsumption = medicationStockPerDose(item.medication);
+  if (!currentConsumption) return unavailable("Confirme a quantidade por tomada no cadastro para calcular a estimativa.");
   const history = item.medicationHistory === undefined
     ? [{ effectiveAt: projectBack ? now.toISOString() : referenceAt, medication: item.medication, unit: item.unit }]
     : [...item.medicationHistory].sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime());
@@ -234,8 +210,8 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     const count = countDoses(version.medication, new Date(Math.max(lower, effective)), new Date(Math.min(upper, next)), effective > lower, next > upper);
     if (count === null) return unavailable("Histórico sem horários completos ou com uso conforme necessidade. Registre um novo ajuste de estoque.");
     if (count === 0) continue;
-    const amount = medicationStockPerDose(version.medication, version.unit);
-    if (!amount || amount.assumed) return unavailable("Há tomadas sem quantidade confirmada no histórico. Registre um novo ajuste de estoque.");
+    const amount = medicationStockPerDose(version.medication);
+    if (!amount) return unavailable("Há tomadas sem quantidade confirmada no histórico. Registre um novo ajuste de estoque.");
     doses += count;
     consumed += count * amount.quantity;
   }

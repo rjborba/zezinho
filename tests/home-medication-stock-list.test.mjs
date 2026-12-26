@@ -25,6 +25,7 @@ function loadSource(path) {
     if (specifier === "@/app/actions") return { createItemAction() {}, updateItemAction() {} };
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`);
+    if (["clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier)) return require(specifier);
     assert.ok(["react/jsx-runtime", "react", "lucide-react"].includes(specifier), specifier);
     return require(specifier);
   }, result, result.exports);
@@ -114,7 +115,7 @@ test("the compact balance shows live estimated units and opens an auditable refe
     assert.match(html, /2 tomadas previstas/);
     assert.match(html, /Não confirma que as doses foram administradas/);
     const missing = render([item({ ...record, medication: { ...medication, stockPerDose: undefined } })]);
-    assert.match(missing, /Confirme a quantidade de estoque por tomada/);
+    assert.match(missing, /Confirme a quantidade por tomada/);
     assert.doesNotMatch(missing, /estimadas|registradas/);
     const prn = { ...medication, posology: { type: "free", instructions: "Se necessário" } };
     assert.match(render([item({ ...record, medication: prn, total: 4 })]), /Uso conforme necessidade: sem desconto automático/);
@@ -127,9 +128,9 @@ test("the compact balance shows live estimated units and opens an auditable refe
   }
 });
 
-test("Home uses only the remaining quantity label, including singular and recorded balances", () => {
-  assert.match(render([item({ total: 1 })]), /<span>Resta <\/span><strong>1<\/strong>/);
-  assert.match(render([item({ total: 0 })]), /<span>Restam <\/span><strong>0<\/strong>/);
+test("Home identifies recorded balances as reference when no estimate is available", () => {
+  assert.match(render([item({ total: 1 })]), /<span>Referência <\/span><strong>1<\/strong>/);
+  assert.match(render([item({ total: 0 })]), /<span>Referência <\/span><strong>0<\/strong>/);
   assert.doesNotMatch(render([item()]), /estimadas|registradas/);
   assert.doesNotMatch(render([item({ hasEntries: false })]), /<span>Restam /);
 });

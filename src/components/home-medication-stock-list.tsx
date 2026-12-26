@@ -48,6 +48,9 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
                   <SpecialControlBadge required={item.requiresSpecialControl} />
                 </h3>
                 {item.medication && <MedicationCommercialNames medication={item.medication} />}
+                {item.medication && item.medication.stockPerDose === undefined && (
+                  <span className="mt-1 block text-sm font-semibold text-amber-900">Confirme a quantidade por tomada</span>
+                )}
               </div>
               <MedicationStockQuantity item={item} estimate={estimate} forecast={forecast} onOpen={() => setSelectedId(item.id)} />
             </li>

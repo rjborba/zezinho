@@ -73,7 +73,6 @@ export function MedicationRestockStatus({ forecast, unit }: { forecast: Forecast
       )}
       <p className="medication-forecast-basis">
         Estimativa: {formatQuantity(forecast.quantityPerDose, unit)} {unitLabel(unit)}/dose desde o último saldo de referência.
-        {forecast.assumedUnitPerDose && " Consideramos 1 unidade por dose; confirme no cadastro."}
         {forecast.approximateTimes && " Horários não informados; previsão por dia."}
       </p>
     </div>

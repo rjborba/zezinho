@@ -15,7 +15,9 @@ function loadSource(path) {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const result = { exports: {} };
   runInThisContext(`(function(require, module, exports) { ${compiled}\n})`)((specifier) => {
+    if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`);
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`);
+    if (["clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier)) return require(specifier);
     assert.ok(["react", "react/jsx-runtime", "lucide-react"].includes(specifier), specifier);
     return require(specifier);
   }, result, result.exports);
@@ -104,22 +106,14 @@ test("future starts, inclusive end dates and completed periods avoid unnecessary
 test("explicit quantities per dose, partial pills and count-based dosage do not confuse strength with stock", () => {
   assert.equal(forecast(stock({ total: 20 }, { stockPerDose: 2 }), today).daysLeft, 4);
   assert.equal(forecast(stock({ total: 5 }, { stockPerDose: 0.5 }), today).daysLeft, 4);
-  const capsules = forecast(stock({ total: 20 }, { stockPerDose: undefined, dosage: { amount: 2, unit: "cápsulas" } }), today);
-  assert.equal(capsules.daysLeft, 4);
-  assert.equal(capsules.quantityPerDose, 2);
-  assert.equal(capsules.assumedUnitPerDose, false);
-  const legacy = forecast(stock({}, { stockPerDose: undefined }), today);
-  assert.equal(legacy.quantityPerDose, 1);
-  assert.equal(legacy.assumedUnitPerDose, true);
 });
 
-test("compatible volume, drops and mass consume the actual dose amount", () => {
-  const liquid = forecast(stock({ unit: "ml", total: 300 }, { stockPerDose: undefined, dosage: { amount: 5, unit: "ml" } }), today);
-  assert.equal(liquid.buyDate, "2026-11-05");
-  assert.equal(liquid.quantityPerDose, 5);
-  assert.equal(forecast(stock({ unit: "gotas", total: 20 }, { stockPerDose: undefined, dosage: { amount: 2, unit: "gotas" } }), today).daysLeft, 4);
-  assert.equal(forecast(stock({ unit: "g", total: 0.03 }, { stockPerDose: undefined, dosage: { amount: 5, unit: "mg" } }), today).daysLeft, 2);
-  assert.deepEqual(medicationStockPerDose(stock({}, { stockPerDose: undefined, dosage: { amount: 500, unit: "mcg" } }).medication, "mg"), { quantity: 0.5, assumed: false });
+test("unconfigured legacy strengths never imply confirmed consumption", () => {
+  for (const [unit, strength] of [["unidade", "mg"], ["unidade", "cápsulas"], ["ml", "ml"], ["gotas", "gotas"], ["g", "mg"], ["mg", "mg"]]) {
+    const record = stock({ unit }, { stockPerDose: undefined, dosage: { amount: 5, unit: strength } });
+    assert.equal(medicationStockPerDose(record.medication, unit), null);
+    assert.equal(forecast(record, today).status, "unavailable");
+  }
   assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).daysLeft, 4);
 });
 
@@ -152,7 +146,7 @@ test("combination strengths use only the explicit stock quantity per dose", () =
   assert.equal(forecast(stock({}, { ...combination, stockPerDose: 0 }), today).status, "unavailable");
 });
 
-test("single-component records retain the legacy stock conversions", () => {
+test("single-component records handle missing stock consistently", () => {
   for (const [unit, amount, dosageUnit] of [["unidade", 500, "mg"], ["unidade", 2, "comprimidos"], ["ml", 5, "ml"], ["g", 500, "mg"]]) {
     const legacy = stock({ unit }, { stockPerDose: undefined, dosage: { amount, unit: dosageUnit } });
     const updated = stock({ unit }, { stockPerDose: undefined, dosage: { components: [{ amount, unit: dosageUnit }] } });
@@ -232,7 +226,7 @@ test("actual UI renders red at five days, clear text and no alert for covered pe
   const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));
   assert.match(covered, /Estoque suficiente para o período/);
   assert.doesNotMatch(covered, /medication-forecast-urgent/);
-  assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Consideramos 1 unidade por dose; confirme no cadastro/);
+  assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Informe no cadastro a quantidade/);
   const free = render(forecast(stock({}, { posology: { type: "free", instructions: "Quando necessário" } }), today));
   assert.match(free, /Use uma posologia diária ou por dias da semana/);
   assert.doesNotMatch(free, /Comprar até|medication-forecast-urgent/);
