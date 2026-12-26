@@ -97,7 +97,7 @@ test("home shows a special-control badge only when the stored flag is true", () 
 });
 
 test("the compact balance shows live estimated units and opens an auditable reference without inferring missing doses", () => {
-  const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, otherNames: ["Zovirax"], posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
+  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, otherNames: ["Zovirax"], posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ total: 23, stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
   try {
@@ -136,7 +136,7 @@ test("Home identifies recorded balances as reference when no estimate is availab
 });
 
 test("home displays the current calculated balance, refill date and color band without opening details", () => {
-  const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
@@ -178,7 +178,7 @@ test("home displays the current calculated balance, refill date and color band w
 });
 
 test("scheduled closing balances calculate today's stock, with unconfirmed doses shown as scheduled instead of no entry", () => {
-  const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ hasEntries: false, total: 0, lastRestockedAt: null, stockReferenceAt: null, medication,
@@ -204,7 +204,7 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
 
 test("days of stock on home follow the dose quantity, daily frequency and weekly schedule", () => {
   const referenceAt = "2026-10-26T23:59:00-03:00";
-  const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
   const cases = [
     [medication, 5],
@@ -225,7 +225,7 @@ test("days of stock on home follow the dose quantity, daily frequency and weekly
 test("home sorts fewest remaining days first, preserving ties and putting unknown forecasts last", () => {
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = (name, total, details = {}) => {
-    const medication = { dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+    const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
       posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" },
       period: { type: "indefinite" }, ...details };
     return item({ id: name, name, total, stockReferenceAt: referenceAt, medication,
@@ -247,5 +247,19 @@ test("home sorts fewest remaining days first, preserving ties and putting unknow
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
     assert.deepEqual(names(), ["Esgotado", "Três dias", "Mesmo prazo", "Seis dias", "Sem previsão", "Se necessário"]);
     assert.equal(JSON.stringify(items), before);
+  } finally { uiNow = null; }
+});
+
+test("manual stock never gets a forecast or a shortage warning even when its recorded balance is zero", () => {
+  try {
+    uiNow = Date.parse("2026-10-27T21:00:00-03:00");
+    for (const productForm of ["Creme", "Cápsula", "Solução", "Forma livre", undefined]) {
+      const medication = { productForm, stockPerDose: 1,
+        posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "Usar conforme orientação" },
+        period: { type: "indefinite" }, dosage: { amount: 500, unit: "mg" } };
+      const html = render([item({ total: 0, medication, stockReferenceAt: "2026-10-26T08:00:00-03:00" })]);
+      assert.match(html, /<strong>0<\/strong>/);
+      assert.doesNotMatch(html, /Acaba|esgotado|previsão|Confirme a quantidade|Alertas de reposição/i);
+    }
   } finally { uiNow = null; }
 });

@@ -1,4 +1,5 @@
-import { ADMINISTRATION_ROUTES, DOSAGE_UNITS, INTAKE_UNITS, matchingStockUnit, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
+import { ADMINISTRATION_ROUTES, dosageComponents, isTablet, TABLET_DOSAGE_UNITS, validAmount, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
+import { medicationStockPerDose } from "@/lib/medication-stock";
 import { isCountUnit } from "@/lib/units";
 import { medicationNamesError, normalizeMedicationNames } from "@/lib/medication-names";
 import { MEDICATION_STOCK_UNITS, UNITS, type DosageComponent, type MedicationDetails, type RecordKind, type StockUnit } from "@/lib/types";
@@ -19,11 +20,7 @@ function isCalendarDate(value: string): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function validAmount(value: number) {
-  return Number.isFinite(value) && value >= 0.001 && value <= 999999999 && value === Math.round(value * 1000) / 1000;
-}
-
-export function parseCatalogForm(formData: FormData, { preserveMissingStock = false, preserveMissingTimes = false } = {}): CatalogResult {
+export function parseCatalogForm(formData: FormData, { preserveMissingTimes = false } = {}): CatalogResult {
   const field = (name: string) => String(formData.get(name) ?? "").trim();
   const name = field("name");
   const kind = field("kind") || "item";
@@ -97,72 +94,113 @@ export function parseCatalogForm(formData: FormData, { preserveMissingStock = fa
     return { error: "Escolha um período ou tempo indeterminado." };
   }
 
-  const values = (key: string) => formData.getAll(key).map((value) => String(value).trim());
-  const amounts = values("dosageAmount");
-  const unitsForDosage = values("dosageUnit");
-  const ingredients = values("dosageIngredient");
-  const customUnits = values("customDosageUnit");
-  const legacyForm = ingredients.length === 0 && amounts.length === 1;
-  if (amounts.length < 1 || amounts.length > MAX_DOSAGE_COMPONENTS || unitsForDosage.length !== amounts.length
-    || (!legacyForm && (ingredients.length !== amounts.length || customUnits.length !== amounts.length))
-    || (legacyForm && customUnits.length > 1)) {
-    return { error: `Informe de 1 a ${MAX_DOSAGE_COMPONENTS} componentes, com quantidade e unidade para cada um.` };
-  }
-  const components: DosageComponent[] = [];
-  for (let index = 0; index < amounts.length; index++) {
-    const ingredient = (ingredients[index] ?? "").replace(/\s+/g, " ");
-    const amount = Number(amounts[index].replace(",", "."));
-    const chosenUnit = unitsForDosage[index];
-    const dosageUnit = chosenUnit === "outra" ? customUnits[index] : chosenUnit;
-    if (ingredient.length > 80 || (amounts.length > 1 && !ingredient)) return { error: "Informe o princípio ativo de cada componente em até 80 caracteres." };
-    if (!Number.isFinite(amount) || amount < 0.001 || amount > 999999999 || amount !== Math.round(amount * 1000) / 1000) return { error: "Informe uma dosagem maior que zero, com até 3 casas decimais, para cada componente." };
-    if (!dosageUnit || dosageUnit.length > 32 || (chosenUnit !== "outra" && !(DOSAGE_UNITS as readonly string[]).includes(chosenUnit))) return { error: "Escolha ou informe a unidade da dosagem de cada componente." };
-    components.push({ ...(ingredient ? { ingredient } : {}), amount, unit: dosageUnit });
-  }
-
   const rawForm = String(formData.get("productForm") ?? "");
-  const previous = formData.get("previousMedication");
-  let previousForm = "";
-  if (previous) {
+  let previous: MedicationDetails | undefined;
+  if (formData.has("previousMedication")) {
     try {
-      previousForm = JSON.parse(String(previous)).productForm ?? "";
+      previous = JSON.parse(field("previousMedication"));
+      if (!previous || typeof previous !== "object" || field("previousUnit") !== unit
+        || (previous.productForm !== undefined && typeof previous.productForm !== "string")
+        || (previous.dosage && !Array.isArray(dosageComponents(previous)))) throw new Error();
     } catch {
       return { error: "Cadastro inválido. Atualize a página e tente novamente." };
     }
   }
-  const unchanged = rawForm === previousForm;
-  if (previous && !unchanged && formData.get("confirmForm") !== "true") {
-    return { error: "Confirme a troca de forma e a manutenção da tomada e do estoque." };
+  const section = field("section");
+  const unchanged = rawForm === (previous?.productForm ?? "");
+  if (previous && !unchanged && (section !== "form" || field("confirmForm") !== "true")) {
+    return { error: "Confirme a troca de forma mantendo a tomada e o estoque registrados." };
   }
   const productForm = unchanged ? rawForm : rawForm.trim();
+  if (!previous && !productForm) return { error: "Informe a forma farmacêutica." };
   if (rawForm && !productForm) return { error: "Informe a forma personalizada." };
   if (!unchanged && productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
-  const medication: MedicationDetails = { otherNames, posology, administrationRoute, customRoute, period, dosage: { components } };
-  if (productForm) medication.productForm = productForm;
 
-  const intakeUnit = field("intakeUnit");
-  const mode = field("stockMode");
-  const rawStock = field("stockPerDose");
-  let consumption = Number(rawStock.replace(",", "."));
-  if (intakeUnit || field("intakeAmount") || mode) {
-    const amount = Number(field("intakeAmount").replace(",", "."));
-    if (!validAmount(amount) || !INTAKE_UNITS.some((value) => value === intakeUnit)) {
-      return { error: "Confira a quantidade por tomada e a unidade de administração." };
+  // The update action compares the full previous snapshot and unit with the row.
+  // Keep untouched legacy JSON verbatim, including missing and scalar fields.
+  const medication: MedicationDetails = previous
+    ? { ...previous }
+    : { otherNames, posology, administrationRoute, customRoute, period };
+  if (section === "names") medication.otherNames = otherNames;
+  if (section === "posology") medication.posology = posology;
+  if (section === "route") Object.assign(medication, { administrationRoute, customRoute });
+  if (section === "period") medication.period = period;
+  if (!unchanged) {
+    if (productForm) medication.productForm = productForm;
+    else delete medication.productForm;
+    if (previous && !isTablet(previous) && isTablet(medication) && previous.intake?.unit === "comprimido") {
+      medication.stockReviewRequired = true;
     }
-    if (mode !== "same" && mode !== "manual") return { error: "Escolha como descontar o estoque." };
-    if (mode === "same") {
-      if (matchingStockUnit(intakeUnit) !== unit || (rawStock && consumption !== amount)) {
-        return { error: "Unidades ou quantidades diferentes exigem desconto manual." };
-      }
-      consumption = amount;
-    }
-    medication.intake = { amount, unit: intakeUnit, stockMode: mode };
   }
-  if (rawStock || mode === "same") {
-    if (!validAmount(consumption)) return { error: "Informe uma quantidade de estoque por dose maior que zero, com até 3 casas decimais." };
-    medication.stockPerDose = consumption;
-  } else if (!preserveMissingStock || medication.intake) {
-    return { error: "Informe a quantidade de estoque por dose." };
+  const tablet = isTablet(medication);
+  if (!previous || section === "dosage") {
+    const values = (key: string) => formData.getAll(key).map((value) => String(value).trim());
+    const amounts = values("dosageAmount");
+    const unitsForDosage = formData.getAll("dosageUnit").map(String);
+    const ingredients = values("dosageIngredient");
+    const customUnits = values("customDosageUnit");
+    const legacyForm = ingredients.length === 0 && amounts.length === 1;
+    const original = previous ? dosageComponents(previous) : [];
+    if (amounts.length < original.length && field("confirmRemoval") !== "true") {
+      return { error: "Confirme a remoção dos componentes da concentração." };
+    }
+    if (amounts.length > MAX_DOSAGE_COMPONENTS || unitsForDosage.length !== amounts.length
+      || (!legacyForm && (ingredients.length !== amounts.length || customUnits.length !== amounts.length))
+      || (legacyForm && customUnits.length > 1) || (field("association") === "true" && amounts.length < 2)) {
+      return { error: "Confira os componentes e informe uma concentração para cada princípio ativo." };
+    }
+    const components: DosageComponent[] = [];
+    const legacyUnits = original.map(component => component.unit);
+    for (let index = 0; index < amounts.length; index++) {
+      const ingredient = (ingredients[index] ?? "").replace(/\s+/g, " ");
+      const amount = Number(amounts[index].replace(",", "."));
+      const chosenUnit = unitsForDosage[index];
+      const dosageUnit = chosenUnit === "outra" && customUnits[index] ? customUnits[index] : chosenUnit;
+      if (ingredient.length > 80 || (amounts.length > 1 && !ingredient)) return { error: "Informe o princípio ativo de cada componente em até 80 caracteres." };
+      if (!validAmount(amount)) return { error: "Informe uma concentração maior que zero, com até 3 casas decimais." };
+      if (!tablet || !TABLET_DOSAGE_UNITS.includes(dosageUnit)) {
+        const legacy = legacyUnits.indexOf(dosageUnit);
+        if (legacy < 0) return { error: "Para novas concentrações de comprimidos, use g, mg ou mcg." };
+        legacyUnits.splice(legacy, 1);
+      }
+      components.push({ ...(ingredient ? { ingredient } : {}), amount, unit: dosageUnit });
+    }
+    if (components.length) medication.dosage = { components };
+    else delete medication.dosage;
+  }
+
+  const submitted = ["intakeAmount", "intakeUnit", "stockMode", "stockPerDose"].some(key => formData.has(key));
+  if (submitted && (!tablet || (previous && section !== "posology"))) {
+    return { error: "Revise a forma e a posologia. O estoque manual é atualizado em Entradas." };
+  }
+  if (tablet && (!previous || submitted)) {
+    const amount = Number(field("intakeAmount").replace(",", "."));
+    const mode = field("stockMode") || "tablet";
+    const manual = mode === "manual";
+    if (!validAmount(amount) || (field("intakeUnit") && field("intakeUnit") !== "comprimido")) {
+      return { error: "Informe a quantidade de comprimidos por tomada, com até 3 casas decimais." };
+    }
+    if (!manual && mode !== "same" && mode !== "tablet") return { error: "Revise o desconto por tomada." };
+    if (previous && (!medicationStockPerDose(previous, unit as StockUnit) || (previous.intake?.stockMode === "manual" && !manual))
+      && field("confirmMapping") !== "true") {
+      return { error: "Confirme a revisão da tomada e do desconto registrados." };
+    }
+    const rawStock = field("stockPerDose");
+    const loss = Number(rawStock.replace(",", "."));
+    if (manual) {
+      if (!validAmount(loss)) return { error: "Informe o desconto total por tomada, incluindo perdas." };
+      medication.stockPerDose = loss;
+    } else {
+      if (unit !== "unidade" || (rawStock && (mode !== "same" || loss !== amount))) {
+        return { error: "Unidades ou quantidades diferentes exigem desconto explícito." };
+      }
+      // Respect older clients and preserve an unchanged, consistent legacy mirror.
+      if (mode === "same" || (previous?.intake?.stockMode === "same" && amount === previous.intake.amount
+        && amount === previous.stockPerDose)) medication.stockPerDose = amount;
+      else delete medication.stockPerDose;
+    }
+    medication.intake = { amount, unit: "comprimido", stockMode: manual ? "manual" : medication.stockPerDose ? "same" : "tablet" };
+    delete medication.stockReviewRequired;
   }
 
   const data: CatalogRecord = { name, kind, unit: unit as StockUnit, ...specialControl, medication };

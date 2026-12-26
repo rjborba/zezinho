@@ -1,5 +1,6 @@
 "use client";
 
+import { isTablet } from "@/lib/medications";
 import type { MedicationRestockForecast, MedicationStockEstimate } from "@/lib/medication-stock";
 import type { InventoryItem } from "@/lib/types";
 import { formatDate, formatQuantity, unitLabel } from "@/lib/units";
@@ -45,7 +46,7 @@ export function MedicationStockQuantity({
           ? "Suficiente até o fim do tratamento"
           : forecast?.status === "ended"
             ? "Período de uso encerrado"
-            : item.medication?.posology?.type === "free"
+            : item.medication?.posology?.type === "free" && isTablet(item.medication)
               ? "Uso se necessário · sem previsão"
               : estimate?.status === "unavailable" && hasQuantity
                 ? "Previsão indisponível · ver detalhes"

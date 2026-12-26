@@ -36,6 +36,7 @@ function stock(overrides = {}, medication = {}) {
     medication: {
       posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" },
       dosage: { amount: 500, unit: "mg" }, administrationRoute: "oral", customRoute: "",
+      productForm: "Comprimido", intake: { unit: "comprimido", amount: medication.stockPerDose ?? 1, stockMode: "same" },
       period: { type: "indefinite" }, stockPerDose: 1,
       ...medication,
     },
@@ -114,7 +115,7 @@ test("unconfigured legacy strengths never imply confirmed consumption", () => {
     assert.equal(medicationStockPerDose(record.medication, unit), null);
     assert.equal(forecast(record, today).status, "unavailable");
   }
-  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).daysLeft, 4);
+  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).status, "unavailable");
 });
 
 test("unknown concentration, free instructions and missing entries do not fabricate dates", () => {
@@ -226,7 +227,7 @@ test("actual UI renders red at five days, clear text and no alert for covered pe
   const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));
   assert.match(covered, /Estoque suficiente para o período/);
   assert.doesNotMatch(covered, /data-urgent="true"/);
-  assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Informe no cadastro a quantidade/);
+  assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Confirme a quantidade/);
   const free = render(forecast(stock({}, { posology: { type: "free", instructions: "Quando necessário" } }), today));
   assert.match(free, /Use uma posologia diária ou por dias da semana/);
   assert.doesNotMatch(free, /Comprar até|data-urgent="true"/);

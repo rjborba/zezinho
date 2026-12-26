@@ -6,13 +6,31 @@ import {
   getMedicationRestockForecast,
   getMedicationStockEstimate,
   medicationStockUrgency,
+  medicationStockPerDose,
   type MedicationStock,
 } from "@/lib/medication-stock";
+import { isTablet } from "@/lib/medications";
 import { useCurrentTime } from "@/lib/use-current-time";
 import { formatDate, formatQuantity, unitLabel } from "@/lib/units";
 
 export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
   const now = useCurrentTime();
+  if (!item.medication || !isTablet(item.medication)) {
+    const scheduled = item.scheduledStockAdjustment;
+    return (
+      <section className="mb-3 rounded-2xl border border-border bg-secondary p-4" aria-label="Estoque manual">
+        <h3 className="text-sm font-semibold">Estoque manual</h3>
+        <p>{item.hasEntries ? `${formatQuantity(item.total, item.unit)} ${unitLabel(item.unit)}` : "Sem entrada"}</p>
+        {item.stockReferenceAt && <p className={detailNote}>{formatDate(item.stockReferenceAt)}</p>}
+        {scheduled && (
+          <p className={detailNote}>
+            Saldo agendado de {formatQuantity(scheduled.quantity, item.unit)} {unitLabel(item.unit)} ·{" "}
+            {formatDate(scheduled.effectiveAt)}
+          </p>
+        )}
+      </section>
+    );
+  }
   const date = now === null ? null : new Date(now);
   const estimate = date ? getMedicationStockEstimate(item, date) : null;
   const estimated = estimate?.status === "estimated";
@@ -22,7 +40,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
   const referenceAt = estimated ? estimate.referenceAt : (item.stockReferenceAt ?? item.lastRestockedAt);
   const scheduled = item.scheduledStockAdjustment;
   const posology = item.medication?.posology;
-  const stockPerDose = item.medication?.stockPerDose;
+  const stockPerDose = medicationStockPerDose(item.medication, item.unit)?.quantity;
   const deadline =
     estimated && !estimate.exhausted
       ? forecast?.status === "estimated"

@@ -1,3 +1,4 @@
+import { isTablet, validAmount } from "@/lib/medications";
 import type { InventoryItem, MedicationDetails, StockUnit } from "@/lib/types";
 
 export type MedicationStock = Pick<InventoryItem, "kind" | "medication" | "unit" | "total" | "hasEntries" | "lastRestockedAt" | "stockReferenceAt" | "medicationHistory" | "scheduledStockAdjustment">;
@@ -34,11 +35,19 @@ function localCalendar(date: Date): { day: number; seconds: number } | null {
   return day === null ? null : { day, seconds: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second) };
 }
 
-// Older callers pass the unit. Only confirmed consumption matters here.
-export const medicationStockPerDose: (
-  medication: MedicationDetails, unit?: StockUnit,
-) => { quantity: number; assumed: false } | null = ({ stockPerDose: quantity }) =>
-  quantity !== undefined && Number.isFinite(quantity) && quantity > 0 ? { quantity, assumed: false } : null;
+// Keep the administered amount distinct from an explicitly mapped loss.
+export function medicationStockPerDose(medication: MedicationDetails, unit: StockUnit) {
+  const { intake, stockPerDose: quantity } = medication;
+  if (!isTablet(medication) || medication.stockReviewRequired !== undefined || intake?.unit !== "comprimido"
+    || !validAmount(intake.amount)) return null;
+  if (intake.stockMode === "tablet") {
+    return unit === "unidade" && quantity === undefined ? { quantity: intake.amount, assumed: false } : null;
+  }
+  if (!validAmount(quantity)) return null;
+  if (intake.stockMode !== "manual" &&
+    (intake.stockMode !== "same" || quantity !== intake.amount || unit !== "unidade")) return null;
+  return { quantity, assumed: false };
+}
 
 function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): MedicationRestockForecast | null {
   const medication = item.medication;
@@ -68,8 +77,8 @@ function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): M
   if (!Number.isInteger(frequency) || frequency < 1 || frequency > 99 || !days.length || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
     return unavailable("Revise a frequência da posologia para calcular a próxima compra.");
   }
-  const consumption = medicationStockPerDose(medication);
-  if (!consumption) return unavailable("Informe no cadastro a quantidade de estoque usada por dose para calcular a próxima compra.");
+  const consumption = medicationStockPerDose(medication, item.unit);
+  if (!consumption) return unavailable("Confirme a quantidade de comprimidos por tomada e o desconto de estoque.");
 
   const times = posology.times;
   if (times !== undefined && (times.length !== frequency || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
@@ -172,6 +181,9 @@ function countDoses(medication: MedicationDetails, from: Date, to: Date, include
 
 export function getMedicationStockEstimate(item: MedicationStock, now: Date): MedicationStockEstimate {
   const unavailable = (message: string): MedicationStockEstimate => ({ status: "unavailable", message });
+  if (item.kind !== "medicamento" || !item.medication || !isTablet(item.medication)) {
+    return unavailable("Estoque manual. Consulte as entradas e os ajustes.");
+  }
   const scheduled = !item.hasEntries ? item.scheduledStockAdjustment : undefined;
   const referenceAt = scheduled?.effectiveAt ?? item.stockReferenceAt ?? item.lastRestockedAt;
   const referenceQuantity = scheduled?.quantity ?? item.total;
@@ -186,9 +198,8 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     || !Number.isFinite(referenceQuantity) || referenceQuantity < 0) {
     return unavailable("O saldo de referência ainda não está em vigor ou precisa de revisão.");
   }
-  if (item.kind !== "medicamento" || !item.medication) return unavailable("Cadastro de medicamento incompleto.");
   if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem desconto automático. Confira o saldo manualmente.");
-  const currentConsumption = medicationStockPerDose(item.medication);
+  const currentConsumption = medicationStockPerDose(item.medication, item.unit);
   if (!currentConsumption) return unavailable("Confirme a quantidade por tomada no cadastro para calcular a estimativa.");
   const history = item.medicationHistory === undefined
     ? [{ effectiveAt: projectBack ? now.toISOString() : referenceAt, medication: item.medication, unit: item.unit }]
@@ -210,7 +221,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     const count = countDoses(version.medication, new Date(Math.max(lower, effective)), new Date(Math.min(upper, next)), effective > lower, next > upper);
     if (count === null) return unavailable("Histórico sem horários completos ou com uso conforme necessidade. Registre um novo ajuste de estoque.");
     if (count === 0) continue;
-    const amount = medicationStockPerDose(version.medication);
+    const amount = medicationStockPerDose(version.medication, version.unit);
     if (!amount) return unavailable("Há tomadas sem quantidade confirmada no histórico. Registre um novo ajuste de estoque.");
     doses += count;
     consumed += count * amount.quantity;
@@ -222,10 +233,10 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
 }
 
 export function getMedicationRestockForecast(item: MedicationStock, now: Date): MedicationRestockForecast | null {
+  if (item.kind !== "medicamento" || !item.medication || !isTablet(item.medication)) return null;
   // Preserve compatibility for older standalone callers. Database-backed items
   // always carry history and use confirmed consumption across its versions.
   if (item.medicationHistory === undefined && !item.scheduledStockAdjustment) return getLegacyMedicationRestockForecast(item, now);
-  if (item.kind !== "medicamento" || !item.medication) return null;
   const estimate = getMedicationStockEstimate(item, now);
   if (estimate.status === "unavailable") return estimate;
   const afterNow = new Date(now.getTime() + 1);

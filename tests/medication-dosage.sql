@@ -10,6 +10,11 @@ DECLARE
   item_id uuid;
   saved jsonb;
 BEGIN
+  INSERT INTO public.items (name, kind, unit, medication)
+  VALUES ('Optional ' || gen_random_uuid(), 'medicamento', 'unidade', test_medication || '{"productForm":"Comprimido"}')
+  RETURNING medication INTO saved;
+  IF saved ? 'dosage' THEN RAISE EXCEPTION 'Fabricated dosage'; END IF;
+
   IF public.is_valid_medication_dosage(NULL) THEN
     RAISE EXCEPTION 'SQL NULL dosage accepted';
   END IF;

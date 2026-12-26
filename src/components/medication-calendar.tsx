@@ -97,10 +97,9 @@ function CalendarMedicationCard({
         </span>
         <span className="grid gap-0.5 text-sm tabular-nums">
           {intake && <strong>{intake}</strong>}
-          <span>
-            {medication?.productForm ? medication.productForm + " · " : ""}
-            {dosage}
-          </span>
+          {(medication?.productForm || dosage) && (
+            <span>{[medication?.productForm, dosage].filter(Boolean).join(" · ")}</span>
+          )}
         </span>
       </span>
       <ChevronRight size={18} aria-hidden="true" />

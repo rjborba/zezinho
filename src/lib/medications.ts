@@ -11,7 +11,7 @@ export const ADMINISTRATION_ROUTES = [
   { value: "outra", label: "Outra" },
 ] as const;
 
-export const DOSAGE_UNITS = ["mg", "ml", "g", "mcg", "UI", "gotas", "comprimidos", "cápsulas", "mg/ml", "%"] as const;
+export const TABLET_DOSAGE_UNITS = ["g", "mg", "mcg"];
 export const MAX_DOSAGE_COMPONENTS = 10;
 
 export const WEEKDAYS = [
@@ -25,6 +25,7 @@ export const WEEKDAYS = [
 ] as const;
 
 export function dosageComponents(medication: MedicationDetails): DosageComponent[] {
+  if (!medication.dosage) return [];
   return "components" in medication.dosage ? medication.dosage.components : [medication.dosage];
 }
 
@@ -37,7 +38,7 @@ export function dosageLabel(medication: MedicationDetails, includeIngredients = 
 }
 
 export function medicationTitle(name: string, medication: MedicationDetails | null): string {
-  return medication ? `${name} ${dosageLabel(medication)}` : name;
+  return medication?.dosage ? `${name} ${dosageLabel(medication)}` : name;
 }
 
 export function posologyLabel(medication: MedicationDetails): string {
@@ -61,19 +62,6 @@ export function periodLabel(medication: MedicationDetails): string {
   if (medication.period.type === "indefinite") return "Por tempo indeterminado";
   const formatDate = (date: string) => date.split("-").reverse().join("/");
   return `${formatDate(medication.period.startDate)} a ${formatDate(medication.period.endDate)}`;
-}
-
-// Only these administration units describe the same physical stock.
-export const INTAKE_UNITS = ["comprimido", "cápsula", "mL", "gota", "mg", "g", "UI", "aplicação", "jato", "ampola", "sachê", "unidade"] as const;
-
-export function matchingStockUnit(unit: string) {
-  switch (unit) {
-    case "comprimido":
-    case "cápsula": return "unidade";
-    case "mL": return "ml";
-    case "gota": return "gotas";
-    default: return null;
-  }
 }
 
 export function intakeLabel({ intake }: MedicationDetails) {
@@ -107,4 +95,15 @@ export function formIntakeUnit(form: string) {
     case "cápsulas": return "cápsula";
     default: return "";
   }
+}
+
+// A nonempty custom form is not evidence that the product is a tablet.
+// The inventory unit and the ingredient strength never classify a product.
+export function isTablet(medication: Pick<MedicationDetails, "productForm" | "intake">) {
+  const form = medication.productForm?.trim();
+  return form ? formIntakeUnit(form) === "comprimido" : medication.intake?.unit === "comprimido";
+}
+
+export function validAmount(value: number | undefined): value is number {
+  return typeof value === "number" && value >= 0.001 && value <= 999999999 && value === Math.round(value * 1000) / 1000;
 }

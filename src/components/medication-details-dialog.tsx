@@ -31,6 +31,7 @@ import {
   dosageLabel,
   formIntakeUnit,
   intakeLabel,
+  isTablet,
   periodLabel,
   periodStatus,
   routeLabel,
@@ -67,6 +68,7 @@ export function MedicationDetailsDialog({
   const now = useCurrentTime();
   const medication = item.medication;
   const posology = medication?.posology;
+  const tablet = medication && isTablet(medication);
   const derived = formIntakeUnit(medication?.productForm ?? "");
 
   function finishEditing(result = "") {
@@ -90,13 +92,15 @@ export function MedicationDetailsDialog({
     {
       section: "dosage",
       label: "Concentração",
-      value: medication ? dosageLabel(medication, true) : "Não informada",
+      value: medication?.dosage ? dosageLabel(medication, true) : "Não informada",
       icon: Pill,
     },
     {
       section: "posology",
       label: "Posologia",
-      note: medication ? intakeLabel(medication) || "Quantidade por tomada não informada" : undefined,
+      note: medication
+        ? intakeLabel(medication) || (tablet ? "Quantidade por tomada não informada" : undefined)
+        : undefined,
       value: !posology
         ? "Não informada"
         : posology.type === "free"
@@ -119,18 +123,6 @@ export function MedicationDetailsDialog({
       note: medication && now !== null ? periodStatus(medication.period, calendarNow(now).date) : undefined,
       value: medication ? periodLabel(medication) : "Não informado",
       icon: CalendarDays,
-    },
-    {
-      section: "stock",
-      label: "Estoque por dose",
-      value:
-        medication?.stockPerDose !== undefined
-          ? `${formatQuantity(medication.stockPerDose, item.unit)} ${unitLabel(item.unit, "short", medication.stockPerDose)} por dose`
-          : "Confirme a quantidade por tomada",
-      note:
-        medication?.intake?.stockMode === "manual" ? "Desconto manual" : `Estoque em ${unitLabel(item.unit, "long")}`,
-      wide: true,
-      icon: Package,
     },
     {
       section: "names",
@@ -237,72 +229,83 @@ export function MedicationDetailsDialog({
           )}
           <MedicationCalculatedStock item={item} />
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-6 sm:gap-3">
-            {fields.map(({ section, label, shortLabel, value, icon: Icon, wide, note }) => (
-              <section
-                className={`min-w-0 rounded-2xl border border-border p-3 sm:p-3.5 ${section === "name" ? "col-span-full bg-secondary [&>p]:text-xl [&>p]:text-secondary-foreground [&_span]:bg-card" : wide ? "col-span-full bg-[#fafcf9] sm:col-span-4" : "bg-[#fafcf9] sm:col-span-2 max-sm:[&>div>span]:hidden"}`}
-                aria-label={label}
-                key={section}
-              >
-                <div className="mb-2 flex items-center gap-1 sm:gap-2 [&>h3]:min-w-0 [&>h3]:flex-1 [&>h3]:text-xs [&>h3]:font-semibold [&>h3]:text-muted-foreground [&>h3]:wrap-anywhere">
-                  <span className={detailIcon}>
-                    <Icon size={18} aria-hidden="true" />
-                  </span>
-                  <h3>{shortLabel ?? label}</h3>
-                  <button
-                    ref={(button) => {
-                      buttons.current[section] = button;
-                    }}
-                    type="button"
-                    className="-my-2 -mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-secondary disabled:opacity-50"
-                    aria-label={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
-                    title={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      setMessage("");
-                      setEditing(section);
-                    }}
-                  >
-                    <Pencil size={16} aria-hidden="true" />
-                  </button>
-                </div>
-                <p className="text-sm font-semibold whitespace-pre-wrap wrap-anywhere sm:text-base">{value}</p>
-                {section === "form" && derived && medication?.intake && medication.intake.unit !== derived && (
-                  <p className="mt-2 text-xs font-semibold text-amber-900">
-                    Unidade registrada diferente da forma. Confira a posologia.
-                  </p>
-                )}
-                {note && <p className={detailNote}>{note}</p>}
-                {section === "posology" &&
-                  posology &&
-                  (posology.type === "free" ? (
-                    <p className={detailNote}>{posology.instructions}</p>
-                  ) : (
-                    <>
-                      {!!posology.times?.length && (
-                        <div
-                          className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-semibold text-secondary-foreground tabular-nums [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1 [&>span]:rounded-lg [&>span]:border [&>span]:border-border [&>span]:bg-card [&>span]:px-2 [&>span]:py-1"
-                          aria-label="Horários das doses"
-                        >
-                          {posology.times.map((time, index) => (
-                            <span key={`${time}-${index}`}>
-                              <Clock3 size={13} aria-hidden="true" />
-                              {time}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {posology.type === "weekly" && (
-                        <p className={detailNote}>
-                          {WEEKDAYS.filter((day) => posology.daysOfWeek.includes(day.value))
-                            .map((day) => day.full)
-                            .join(" · ")}
-                        </p>
-                      )}
-                      {posology.notes && <p className={detailNote}>{posology.notes}</p>}
-                    </>
-                  ))}
-              </section>
-            ))}
+            {fields
+              .filter((field) => field.section !== "dosage" || tablet || medication?.dosage)
+              .map(({ section, label, shortLabel, value, icon: Icon, wide, note }) => (
+                <section
+                  className={`min-w-0 rounded-2xl border border-border p-3 sm:p-3.5 ${section === "name" ? "col-span-full bg-secondary [&>p]:text-xl [&>p]:text-secondary-foreground [&_span]:bg-card" : wide ? "col-span-full bg-[#fafcf9] sm:col-span-4" : "bg-[#fafcf9] sm:col-span-2 max-sm:[&>div>span]:hidden"}`}
+                  aria-label={label}
+                  key={section}
+                >
+                  <div className="mb-2 flex items-center gap-1 sm:gap-2 [&>h3]:min-w-0 [&>h3]:flex-1 [&>h3]:text-xs [&>h3]:font-semibold [&>h3]:text-muted-foreground [&>h3]:wrap-anywhere">
+                    <span className={detailIcon}>
+                      <Icon size={18} aria-hidden="true" />
+                    </span>
+                    <h3>{shortLabel ?? label}</h3>
+                    <button
+                      ref={(button) => {
+                        buttons.current[section] = button;
+                      }}
+                      type="button"
+                      className="-my-2 -mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-secondary disabled:opacity-50"
+                      aria-label={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
+                      title={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
+                      disabled={disabled}
+                      onClick={() => {
+                        setMessage("");
+                        setEditing(section);
+                      }}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className="text-sm font-semibold whitespace-pre-wrap wrap-anywhere sm:text-base">{value}</p>
+                  {section === "form" && derived && medication?.intake && medication.intake.unit !== derived && (
+                    <p className="mt-2 text-xs font-semibold text-amber-900">
+                      Unidade registrada diferente da forma. Confira a posologia.
+                    </p>
+                  )}
+                  {note && <p className={detailNote}>{note}</p>}
+                  {section === "posology" &&
+                    tablet &&
+                    medication?.intake?.stockMode === "manual" &&
+                    medication.stockPerDose !== undefined && (
+                      <p className={detailNote}>
+                        Desconto manual de {formatQuantity(medication.stockPerDose, item.unit)} {unitLabel(item.unit)}{" "}
+                        por tomada.
+                      </p>
+                    )}
+                  {section === "posology" &&
+                    posology &&
+                    (posology.type === "free" ? (
+                      <p className={detailNote}>{posology.instructions}</p>
+                    ) : (
+                      <>
+                        {!!posology.times?.length && (
+                          <div
+                            className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-semibold text-secondary-foreground tabular-nums [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1 [&>span]:rounded-lg [&>span]:border [&>span]:border-border [&>span]:bg-card [&>span]:px-2 [&>span]:py-1"
+                            aria-label="Horários das doses"
+                          >
+                            {posology.times.map((time, index) => (
+                              <span key={`${time}-${index}`}>
+                                <Clock3 size={13} aria-hidden="true" />
+                                {time}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {posology.type === "weekly" && (
+                          <p className={detailNote}>
+                            {WEEKDAYS.filter((day) => posology.daysOfWeek.includes(day.value))
+                              .map((day) => day.full)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        {posology.notes && <p className={detailNote}>{posology.notes}</p>}
+                      </>
+                    ))}
+                </section>
+              ))}
           </div>
           <p className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Package size={14} aria-hidden="true" />

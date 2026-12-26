@@ -6,8 +6,9 @@ import { revalidatePath, updateTag } from "next/cache";
 import type { ActionState } from "@/lib/action-state";
 import { parseCatalogForm } from "@/lib/catalog-validation";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { items, stockEntries } from "@/lib/db-schema";
-import { entryTimestampForUpdate, parseEntryDateTime } from "@/lib/entry-dates";
+import { items, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
+import { isTablet } from "@/lib/medications";
+import { entryTimestampForUpdate, formatEntryDateTime, parseEntryDateTime } from "@/lib/entry-dates";
 import { parseStockEntryAmounts } from "@/lib/stock-entry-validation";
 import { requireAccess } from "@/lib/require-access";
 import { isCountUnit } from "@/lib/units";
@@ -35,6 +36,7 @@ export async function createItemAction(
   await requireAccess();
   if (!isDatabaseConfigured()) return configurationError();
 
+  if (formData.has("previousMedication")) return { status: "error", message: "Atualize a página e tente novamente." };
   const parsed = parseCatalogForm(formData);
   if ("error" in parsed) return { status: "error", message: parsed.error };
   const { name } = parsed.data;
@@ -81,9 +83,11 @@ export async function updateItemAction(
     return { status: "error", message: "Item não encontrado." };
   }
 
-  const preserveMissingStock = formData.get("preserveMissingStock") === "true";
+  if (formData.get("kind") === "medicamento" && !formData.get("previousMedication")) {
+    return { status: "error", message: "Atualize a página antes de editar o medicamento." };
+  }
   const preserveMissingTimes = formData.get("preserveMissingTimes") === "true";
-  const parsed = parseCatalogForm(formData, { preserveMissingStock, preserveMissingTimes });
+  const parsed = parseCatalogForm(formData, { preserveMissingTimes });
   if ("error" in parsed) return { status: "error", message: parsed.error };
 
   try {
@@ -95,9 +99,9 @@ export async function updateItemAction(
       .set(parsed.data)
       .where(and(
         eq(items.id, itemId),
+        eq(items.kind, parsed.data.kind),
         previous ? sql`${items.medication} = ${String(previous)}::jsonb and ${items.unit} = ${String(formData.get("previousUnit"))}` : undefined,
         preserveMissingTimes ? sql`${items.medication}->'posology' = ${JSON.stringify(parsed.data.medication?.posology)}::jsonb` : undefined,
-        preserveMissingStock ? sql`not (${items.medication} ? 'stockPerDose') and ${items.unit} = ${parsed.data.unit}` : undefined,
       ))
       .returning({ id: items.id });
     if (!updated) return { status: "error", message: previous ? "Cadastro alterado. Atualize a página e tente novamente." : "Item não encontrado." };
@@ -141,7 +145,14 @@ export async function createEntryAction(
   try {
     result = await getDb().transaction(async (tx): Promise<ActionState> => {
       const [item] = await tx
-        .select({ name: items.name, unit: items.unit, kind: items.kind, archived_at: items.archived_at })
+        .select({
+          name: items.name, unit: items.unit, kind: items.kind, archived_at: items.archived_at,
+          medication: items.medication, createdAt: items.created_at,
+          firstSchedule: sql<string | null>`(
+            select min(h.effective_at)::text from ${medicationScheduleHistory} h
+            where h.item_id = ${itemId}
+          )`,
+        })
         .from(items)
         .where(eq(items.id, itemId))
         .for("share");
@@ -166,12 +177,18 @@ export async function createEntryAction(
       }
 
       databaseErrorMessage = "Não foi possível registrar. Tente novamente.";
+      // datetime-local only carries minutes. A balance in the tablet's
+      // creation minute must include the initial schedule trigger's precision.
+      const minute = formData.get("entryDate");
+      const reference = item.kind === "medicamento" && item.medication && isTablet(item.medication)
+        && item.firstSchedule && formatEntryDateTime(item.createdAt) === minute
+        && formatEntryDateTime(item.firstSchedule) === minute ? item.firstSchedule : createdAt;
       await tx.insert(stockEntries).values({
         item_id: itemId,
         entry_type: entryType,
         quantity,
         remaining_quantity: remainingQuantity,
-        created_at: createdAt,
+        created_at: reference,
       });
 
       return {

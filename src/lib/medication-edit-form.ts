@@ -1,7 +1,7 @@
-import { dosageComponents } from "@/lib/medications";
+import { isTablet } from "@/lib/medications";
 import type { InventoryItem } from "@/lib/types";
 
-export type MedicationEditSection = "name" | "form" | "names" | "specialControl" | "posology" | "route" | "period" | "dosage" | "stock";
+export type MedicationEditSection = "name" | "form" | "names" | "specialControl" | "posology" | "route" | "period" | "dosage";
 
 const sectionFields: Record<MedicationEditSection, string[]> = {
   name: ["name"],
@@ -11,8 +11,7 @@ const sectionFields: Record<MedicationEditSection, string[]> = {
   posology: ["posologyType", "timesPerDay", "doseTimes", "daysOfWeek", "posologyNotes", "posologyInstructions"],
   route: ["administrationRoute", "customRoute"],
   period: ["periodType", "startDate", "endDate"],
-  dosage: ["dosageIngredient", "dosageAmount", "dosageUnit", "customDosageUnit"],
-  stock: ["unit", "stockPerDose", "intakeAmount", "intakeUnit", "stockMode"],
+  dosage: ["dosageIngredient", "dosageAmount", "dosageUnit", "customDosageUnit", "association", "confirmRemoval"],
 };
 
 // Section editors use the same validation and save action as the complete form.
@@ -33,14 +32,8 @@ export function medicationEditFormData(
   set("previousUnit", item.unit);
   set("previousMedication", JSON.stringify(medication));
   if (medication.productForm) set("productForm", medication.productForm);
-  if (medication.intake) {
-    set("intakeAmount", medication.intake.amount);
-    set("intakeUnit", medication.intake.unit);
-    set("stockMode", medication.intake.stockMode);
-  }
   set("requiresSpecialControl", String(item.requiresSpecialControl));
   for (const name of medication.otherNames ?? []) set("otherNames", name);
-  if (medication.stockPerDose !== undefined) set("stockPerDose", medication.stockPerDose);
   set("posologyType", medication.posology.type);
   if (medication.posology.type === "free") {
     set("posologyInstructions", medication.posology.instructions);
@@ -60,16 +53,12 @@ export function medicationEditFormData(
     set("startDate", medication.period.startDate);
     set("endDate", medication.period.endDate);
   }
-  for (const component of dosageComponents(medication)) {
-    set("dosageIngredient", component.ingredient ?? "");
-    set("dosageAmount", component.amount);
-    set("dosageUnit", "outra");
-    set("customDosageUnit", component.unit);
-  }
+  // The server retains the original JSON for sections outside this edit.
+  set("section", section);
   const fields = [...sectionFields[section]];
-  // Only the combined editor submits both the schedule and the stock mapping.
-  if (section === "posology" && changes.has("unit")) fields.push(...sectionFields.stock);
-  if (medication.stockPerDose === undefined && !fields.includes("stockPerDose")) set("preserveMissingStock", "true");
+  if (section === "posology" && isTablet(medication)) {
+    fields.push("intakeAmount", "stockMode", "stockPerDose", "confirmMapping");
+  }
   for (const key of fields) {
     data.delete(key);
     for (const value of changes.getAll(key)) data.append(key, value);

@@ -51,10 +51,10 @@ async function EntriesContent() {
           compras.
         </p>
         <p>
-          Movimentos agendados entram em vigor no horário escolhido. A previsão pode usar um ajuste de hoje como
+          Movimentos agendados entram em vigor no horário escolhido. A previsão de comprimidos pode usar um ajuste de hoje como
           referência quando ainda não há saldo.
         </p>
-        <p>Os horários dos medicamentos geram estimativas. Nenhuma tomada é registrada automaticamente.</p>
+        <p>Só comprimidos com tomada confirmada e agendada têm previsão. Nenhuma tomada é registrada automaticamente.</p>
       </details>
 
       <section aria-labelledby="history-title">

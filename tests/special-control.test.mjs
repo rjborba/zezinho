@@ -111,21 +111,28 @@ test("catalog actions save explicit special-control choices and preserve omitted
       }; },
     }) },
   });
+  let savedMedication;
   for (const action of [createItemAction, updateItemAction]) {
     for (const [values, expected] of [[[], undefined], [["false"], false], [["false", "true"], true], [["true"], true]]) {
       const form = new FormData();
       for (const [key, value] of Object.entries({
         itemId: "medication", name: "Lenalidomida", kind: "medicamento", unit: "unidade",
         posologyType: "daily", timesPerDay: "1", doseTimes: "20:00", administrationRoute: "oral",
-        periodType: "indefinite", dosageAmount: "25", dosageUnit: "mg", stockPerDose: "1",
+        periodType: "indefinite", dosageAmount: "25", dosageUnit: "mg", productForm: "Comprimido", intakeAmount: "1",
       })) form.set(key, value);
+      if (action === updateItemAction) {
+        form.set("section", "posology");
+        form.set("previousMedication", JSON.stringify(savedMedication));
+        form.set("previousUnit", "unidade");
+      }
       for (const value of values) form.append("requiresSpecialControl", value);
       const result = await action(undefined, form);
       assert.equal(result.status, "success");
       assert.equal(saved.requires_special_control, expected);
       assert.equal(Object.hasOwn(saved, "requires_special_control"), expected !== undefined);
       assert.deepEqual(saved.medication.posology.times, ["20:00"]);
-      assert.equal(saved.medication.stockPerDose, 1);
+      assert.equal(saved.medication.intake.amount, 1);
+      savedMedication = saved.medication;
 
       saved = undefined;
       form.set("requiresSpecialControl", "invalid");
@@ -152,19 +159,14 @@ test("medication create and edit forms expose the current flag and disable it wh
   assert.equal(checkbox(render({ kind: "item" })), undefined);
 });
 
-test("medication create and edit forms require an explicit stock quantity per dose", () => {
+test("medication create and incomplete edit forms do not assume a tablet", () => {
   const { ItemForm } = loadSource("components/item-form.tsx", {
     "@/app/actions": { createItemAction() {}, updateItemAction() {} },
   });
   const item = { id: "legacy", name: "Medicamento", unit: "unidade", kind: "medicamento", medication: null };
   for (const props of [{ kind: "medicamento" }, { item }]) {
     const html = renderToStaticMarkup(createElement(ItemForm, props));
-    const input = html.match(/<input[^>]*name="stockPerDose"[^>]*>/)?.[0];
-    assert.ok(input);
-    assert.match(input, /required=""/);
-    assert.match(input, /value=""/);
-    assert.doesNotMatch(html, /Quantidade de estoque por dose[^<]*<span class="optional-label"/);
-    assert.doesNotMatch(html, /deixar vazio/);
+    assert.doesNotMatch(html, /name="(stockPerDose|intakeAmount|initialStock)"/);
   }
 });
 

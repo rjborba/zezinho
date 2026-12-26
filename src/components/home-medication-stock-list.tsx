@@ -7,11 +7,12 @@ import { MedicationCommercialNames } from "@/components/medication-commercial-na
 import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import { MedicationStockQuantity } from "@/components/medication-stock-quantity";
-import { dosageLabel } from "@/lib/medications";
+import { dosageLabel, isTablet } from "@/lib/medications";
 import {
   getMedicationRestockForecast,
   getMedicationStockEstimate,
   medicationStockUrgency,
+  medicationStockPerDose,
 } from "@/lib/medication-stock";
 import type { InventoryItem } from "@/lib/types";
 import { useCurrentTime } from "@/lib/use-current-time";
@@ -23,7 +24,8 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
   const date = now === null ? null : new Date(now);
   const rows = items
     .map((item) => {
-      const estimate = date ? getMedicationStockEstimate(item, date) : null;
+      const estimate =
+        date && item.medication && isTablet(item.medication) ? getMedicationStockEstimate(item, date) : null;
       const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
       const daysLeft =
         estimate?.status === "estimated" && estimate.exhausted
@@ -37,14 +39,16 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
 
   return (
     <>
-      <div
-        className="mb-2.5 flex flex-wrap gap-1.5 text-[0.68rem] [&>span]:rounded-md [&>span]:px-1.5 [&>span]:py-1"
-        aria-label="Alertas de reposição"
-      >
-        <span className={urgencyColors.week}>Até 5 dias</span>
-        <span className={urgencyColors.soon}>Até 3 dias</span>
-        <span className={urgencyColors.critical}>Até 1 dia / esgotado</span>
-      </div>
+      {items.some((item) => item.medication && medicationStockPerDose(item.medication, item.unit)) && (
+        <div
+          className="mb-2.5 flex flex-wrap gap-1.5 text-[0.68rem] [&>span]:rounded-md [&>span]:px-1.5 [&>span]:py-1"
+          aria-label="Alertas de reposição"
+        >
+          <span className={urgencyColors.week}>Até 5 dias</span>
+          <span className={urgencyColors.soon}>Até 3 dias</span>
+          <span className={urgencyColors.critical}>Até 1 dia / esgotado</span>
+        </div>
+      )}
       <ul className={listSurface} aria-label="Estoque de medicamentos">
         {rows.map(({ item, estimate, forecast }) => {
           const urgency = medicationStockUrgency(forecast, estimate?.status === "estimated" && estimate.exhausted);
@@ -65,7 +69,7 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
                   >
                     {item.name}
                   </button>
-                  {item.medication && (
+                  {item.medication?.dosage && (
                     <span className="text-sm font-medium" data-slot="home-medication-dosage">
                       <span className="sr-only">Dosagem: </span>
                       {dosageLabel(item.medication)}
@@ -74,11 +78,13 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
                   <SpecialControlBadge required={item.requiresSpecialControl} />
                 </h3>
                 {item.medication && <MedicationCommercialNames medication={item.medication} />}
-                {item.medication && item.medication.stockPerDose === undefined && (
-                  <span className="mt-1 block text-sm font-semibold text-amber-900">
-                    Confirme a quantidade por tomada
-                  </span>
-                )}
+                {item.medication &&
+                  isTablet(item.medication) &&
+                  !medicationStockPerDose(item.medication, item.unit) && (
+                    <span className="mt-1 block text-sm font-semibold text-amber-900">
+                      Confirme a quantidade por tomada
+                    </span>
+                  )}
               </div>
               <MedicationStockQuantity
                 item={item}

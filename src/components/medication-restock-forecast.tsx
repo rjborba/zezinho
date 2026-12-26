@@ -8,6 +8,7 @@ import {
   type MedicationRestockForecast as Forecast,
   type MedicationStock,
 } from "@/lib/medication-stock";
+import { isTablet } from "@/lib/medications";
 import type { StockUnit } from "@/lib/types";
 import { formatQuantity, unitLabel } from "@/lib/units";
 
@@ -99,6 +100,7 @@ export function MedicationRestockForecast({ item }: { item: MedicationStock }) {
   const referenceAt = item.stockReferenceAt ?? item.lastRestockedAt;
   useEffect(refreshClock, [referenceAt]);
   const now = useSyncExternalStore(subscribeToClock, getClock, getServerClock);
+  if (!item.medication || !isTablet(item.medication)) return null;
   const forecast = now === null ? null : getMedicationRestockForecast(item, new Date(now));
   if (now === null)
     return (

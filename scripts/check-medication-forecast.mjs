@@ -21,6 +21,7 @@ function load(path) {
 const { getMedicationStockEstimate, getMedicationRestockForecast } = load("medication-stock");
 const base = "2026-10-26T23:59:00-03:00";
 const regimen = (overrides = {}) => ({
+  productForm: "Comprimido", intake: { unit: "comprimido", amount: overrides.stockPerDose ?? 1, stockMode: "same" },
   dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
   administrationRoute: "oral", customRoute: "",
   posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" },
@@ -74,6 +75,27 @@ add("last weekly tablet today, replenish next week", item(weekly, { total: 1 }),
 add("reference dose already included", item(regimen(), { stockReferenceAt: "2026-10-27T10:00:00-03:00" }));
 add("explicit half tablet", item(regimen({ stockPerDose: 0.5, intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } })));
 add("intake with manual loss", item(regimen({ stockPerDose: 1, intake: { amount: 0.5, unit: "comprimido", stockMode: "manual" } })));
+const standard = regimen({ stockPerDose: undefined, dosage: undefined,
+  intake: { amount: 0.25, unit: "comprimido", stockMode: "tablet" } });
+add("single source tablet", item(standard));
+add("explicit tablet without product form", item({ ...standard, productForm: undefined }));
+add("upper case plural", item({ ...standard, productForm: "  COMPRIMIDOS " }));
+for (const [name, change] of Object.entries({
+  "no intake": { intake: undefined }, "legacy strength and generic unit": { intake: undefined, productForm: undefined },
+  capsule: { productForm: "Cápsula" }, solution: { productForm: "Solução" },
+  ambiguous: { productForm: "comprimido ou solução" }, pending: { stockReviewRequired: true },
+  "conflicting intake": { intake: { amount: 1, unit: "mg", stockMode: "manual" } },
+  "stale mirror": { intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } },
+  "conflicting source": { intake: standard.intake }, "numeric string": { stockPerDose: "1" },
+  "excess precision": { stockPerDose: 0.0001 },
+})) {
+  const invalid = regimen(change);
+  add(name, item(invalid));
+  add("history " + name, item(standard, { medicationHistory: [
+    { effectiveAt: base, medication: invalid, unit: "unidade" },
+    { effectiveAt: "2026-10-27T15:00:00-03:00", medication: standard, unit: "unidade" },
+  ] }));
+}
 add("missing consumption in mg", item(regimen({ stockPerDose: undefined }), { unit: "mg" }));
 add("fractional stock", item(regimen({ stockPerDose: 0.5 }), { total: 1.5 }));
 add("partial dose cannot cover next administration", item(regimen({ stockPerDose: 2 }), { total: 3 }));

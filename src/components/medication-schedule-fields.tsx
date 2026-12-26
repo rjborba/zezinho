@@ -92,7 +92,7 @@ export function MedicationScheduleFields({
           </div>
           {!posologyType ? null : posologyType === "free" ? (
             <Field>
-              <Label htmlFor={`${id}-instructions`}>Como e quando tomar?</Label>
+              <Label htmlFor={`${id}-instructions`}>Como e quando usar?</Label>
               <Textarea
                 id={`${id}-instructions`}
                 name="posologyInstructions"
@@ -169,7 +169,7 @@ export function MedicationScheduleFields({
               )}
               <Field>
                 <Label htmlFor={`${id}-notes`}>
-                  Orientações adicionais <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
+                  Como usar <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
                 </Label>
                 <Textarea
                   id={`${id}-notes`}

@@ -142,3 +142,10 @@ test("print rows and every dose group preserve only the explicit special-control
   assert.equal(groups.find((group) => !group.time).rows.find((row) => row.name === "Livre").requiresSpecialControl, true);
   assert.equal(JSON.stringify(items), before);
 });
+
+test("print keeps instructions without inventing a dosage or application unit", () => {
+  const [row] = medicationPrintRows([item("Creme", { productForm: "Creme", dosage: undefined })]);
+  assert.equal(row.dosage, "");
+  assert.equal(row.amountPerDose, "");
+  assert.match(row.instructions, /Com água/);
+});

@@ -13,6 +13,7 @@ function load(path) {
 }
 const { getMedicationStockEstimate: estimate, getMedicationRestockForecast: forecast, medicationStockUrgency: urgency } = load("medication-stock");
 const regimen = (overrides = {}) => ({
+  productForm: "Comprimido", intake: { unit: "comprimido", amount: overrides.stockPerDose ?? 1, stockMode: "same" },
   dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, administrationRoute: "oral", customRoute: "",
   posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" }, ...overrides,
 });
@@ -172,4 +173,25 @@ test("the refill deadline includes the next dose even a fraction of a second bef
   assert.equal(forecast(record, at("2026-10-27T10:00:00.000")).buyTime, "21:00");
   assert.equal(forecast(item({ total: 2 }), at("2026-10-27T10:00:00.000")).buyTime, "10:00");
   assert.equal(forecast(item({ total: 2 }), at("2026-10-27T10:00:00.000")).buyDate, "2026-10-28");
+});
+
+test("only a confirmed tablet intake can consume stock, including across history", () => {
+  const intake = { unit: "comprimido", amount: 0.5, stockMode: "same" };
+  const half = regimen({ productForm: undefined, stockPerDose: 0.5, intake, dosage: undefined });
+  const now = at("2026-10-27T21:00:00");
+  const record = (medication) => item({ medication, medicationHistory: [version(base, medication)] });
+  assert.equal(estimate(record(half), now).remaining, 22);
+  assert.equal(estimate(record({ ...half, intake: { ...intake, stockMode: "manual" }, stockPerDose: 1 }), now).remaining, 21);
+  for (const changes of [
+    { productForm: "Cápsula" }, { productForm: "Solução" }, { productForm: "comprimido ou solução" },
+    { intake: undefined, dosage: { unit: "mg", amount: 500 } }, { productForm: "Comprimidos", intake: undefined },
+    { productForm: "Comprimido", intake: { ...intake, unit: "mg" } }, { intake: { ...intake, amount: 0 } },
+    { stockPerDose: 1 }, { stockPerDose: undefined }, { stockReviewRequired: true },
+  ]) {
+    const medication = { ...half, ...changes };
+    assert.equal(estimate(record(medication), now).status, "unavailable", JSON.stringify(changes));
+    assert.notEqual(forecast({ ...record(medication), medicationHistory: undefined }, now)?.status, "estimated");
+    assert.equal(estimate(item({ medication: half, medicationHistory: [version(base, medication),
+      version("2026-10-27T15:00:00-03:00", half)] }), now).status, "unavailable");
+  }
 });

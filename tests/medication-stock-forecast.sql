@@ -2,6 +2,7 @@
 begin;
 do $$
 declare
+  manual_id uuid;
   urgent_id uuid;
   later_id uuid;
   future_id uuid;
@@ -13,6 +14,10 @@ declare
   prefix text := 'Forecast QA ' || gen_random_uuid() || ' ';
   medication jsonb := '{"dosage":{"amount":400,"unit":"mg"},"stockPerDose":1,"administrationRoute":"oral","customRoute":"","posology":{"type":"daily","timesPerDay":1,"times":["10:00"],"notes":""},"period":{"type":"indefinite"}}';
 begin
+  if inventory_internal.medication_schedule(medication, 'unidade')->>'quantity' is not null then
+    raise exception 'Stock mapping without tablet intake must stay manual';
+  end if;
+  medication := medication || '{"productForm":"Comprimido","intake":{"amount":1,"unit":"comprimido","stockMode":"same"}}';
   if inventory_internal.medication_schedule(medication - 'stockPerDose', 'mg')->>'quantity' is not null then
     raise exception 'Strength must not become consumption';
   end if;
@@ -45,9 +50,26 @@ begin
     (legacy_id,2,null,'purchase',anchor),
     (legacy_id,3,null,'purchase',anchor+interval '1 hour');
 
+  insert into public.items(name,unit,kind,medication)
+    values (prefix||'manual','ml','medicamento', (medication - 'dosage') || '{"productForm":"Solução"}')
+    returning id into manual_id;
+  insert into public.stock_entries(item_id,quantity,remaining_quantity,entry_type,created_at)
+    values (manual_id,0,12.5,'adjustment',anchor);
+  update public.items i set medication=i.medication || '{"productForm":"Creme"}' where id=manual_id;
+  if (select count(*) from public.medication_schedule_history h where h.item_id=manual_id) <> 2
+    or (select remaining_quantity from public.stock_entries s where s.item_id=manual_id) is distinct from 12.5 then
+    raise exception 'Form change lost the history or converted a manual entry';
+  end if;
+
   -- The existing administrative integration can call it; application roles cannot.
   set local role service_role;
-  select * into forecast from public.get_medication_stock_forecast(anchor+interval '3 hours') where item_id=urgent_id;
+  select * into strict forecast from public.get_medication_stock_forecast(anchor+interval '3 hours') where item_id=manual_id;
+  if forecast.status is distinct from 'unavailable' or forecast.estimated_remaining is not null
+    or forecast.days_left is not null or forecast.first_uncovered_at is not null or forecast.quantity_per_dose is not null
+    or coalesce(forecast.note,'') not like 'Estoque manual%' then
+    raise exception 'Manual medication received a forecast or confirmation prompt: %',forecast;
+  end if;
+  select * into strict forecast from public.get_medication_stock_forecast(anchor+interval '3 hours') where item_id=urgent_id;
   if forecast.estimated_remaining<>1 or forecast.first_uncovered_at<>'2030-01-03T10:00:00-03:00'::timestamptz then
     raise exception 'Stock balance or first uncovered dose is incorrect: %',forecast;
   end if;

@@ -4,10 +4,12 @@ import type { MedicationDetails } from "@/lib/types";
 export function MedicationSummary({ medication }: { medication: MedicationDetails }) {
   return (
     <dl className="grid grid-cols-2 gap-2 text-sm [&_dt]:text-muted-foreground [&_dd]:font-medium">
-      <div className="col-span-full">
-        <dt>Concentração</dt>
-        <dd>{dosageLabel(medication, true)}</dd>
-      </div>
+      {medication.dosage && (
+        <div className="col-span-full">
+          <dt>Concentração</dt>
+          <dd>{dosageLabel(medication, true)}</dd>
+        </div>
+      )}
       {medication.intake && (
         <div>
           <dt>Tomada</dt>

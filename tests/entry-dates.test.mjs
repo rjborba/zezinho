@@ -126,7 +126,7 @@ test("only scheduled entries means no current stock, and legacy additive stock i
 });
 
 test("a future medication purchase does not clear today's five-day warning", () => {
-  const medication = { posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 500, unit: "mg" }, stockPerDose: 1 };
+  const medication = { posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 500, unit: "mg" }, intake: { amount: 1, unit: "comprimido", stockMode: "tablet" } };
   const existing = entry("2026-10-01T07:00:00", 20, 0);
   const future = entry("2026-10-07T07:00:00", 60, 0);
   const result = forecast({ kind: "medicamento", unit: "unidade", medication, ...summarize([existing, future], now) }, now);
@@ -150,7 +150,7 @@ test("medication countdowns refresh their shared clock when a scheduled restock 
     },
   } }, { Date: class extends Date { static now() { return current; } } });
   const { MedicationRestockForecast } = loader("components/medication-restock-forecast.tsx");
-  const item = { kind: "medicamento", unit: "unidade", total: 60, hasEntries: true, lastRestockedAt: timestamp, medication: { posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 500, unit: "mg" }, stockPerDose: 1 } };
+  const item = { kind: "medicamento", unit: "unidade", total: 60, hasEntries: true, lastRestockedAt: timestamp, medication: { posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 500, unit: "mg" }, intake: { amount: 1, unit: "comprimido", stockMode: "tablet" } } };
   assert.equal(MedicationRestockForecast({ item }).props.forecast.status, "unavailable");
   assert.deepEqual(effects[0].dependencies, [timestamp]);
   effects[0].effect();
@@ -359,7 +359,7 @@ test("purchases after adjustments start a new baseline and legacy additive purch
 
 test("medication forecasts use end-of-day adjustment time, not purchase time or earlier doses", () => {
   const corrected = adjustment("2026-10-26T23:59:00", 2);
-  const medication = { posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1 };
+  const medication = { posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" }, dosage: { amount: 400, unit: "mg" }, intake: { amount: 1, unit: "comprimido", stockMode: "tablet" } };
   const referenceNow = new Date("2026-10-27T00:00:00-03:00");
   const item = { kind: "medicamento", unit: "unidade", medication, ...summarize([corrected], referenceNow) };
   assert.equal(item.lastRestockedAt, null);
@@ -415,4 +415,25 @@ test("adjustment UI labels balances and dates without purchased quantities, incl
   assert.match(historyHtml, /Saldo: 7/);
   assert.doesNotMatch(historyHtml, /Restavam|Comprado|\+0/);
   assert.match(historyHtml, /Saldo total em estoque/);
+});
+
+test("a tablet opening balance in the creation minute does not predate its first schedule", async () => {
+  const firstSchedule = "2026-10-06T15:00:39.123456Z";
+  const createdAt = "2026-10-06T15:00:39.000000Z";
+  const tablet = { kind: "medicamento", unit: "unidade", createdAt, firstSchedule,
+    medication: { productForm: "Comprimido", intake: { amount: 0.5, unit: "comprimido", stockMode: "tablet" } } };
+  for (const [item, minute, align] of [
+    [tablet, "12:00", true], [tablet, "11:59", false], [tablet, "12:01", false],
+    [{ ...tablet, createdAt: "2026-10-01T09:00:00Z" }, "12:00", false],
+    [{ ...tablet, medication: { productForm: "Creme" } }, "12:00", false],
+    [{ ...tablet, medication: null, kind: "item" }, "12:00", false],
+  ]) {
+    const { actions, writes, form } = actionsFixture({ item });
+    const entryDate = "2026-10-06T" + minute;
+    const result = await actions.createEntryAction({}, form({ entryDate, kind: item.kind, quantity: "0",
+      remainingQuantity: "6", entryType: "adjustment" }));
+    assert.equal(result.status, "success");
+    assert.equal(writes[0].data.created_at, align ? firstSchedule : parseEntryDateTime(entryDate));
+    assert.equal(writes[0].data.remaining_quantity, 6);
+  }
 });

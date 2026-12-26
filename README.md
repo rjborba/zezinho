@@ -8,14 +8,14 @@ O logo usa uma ilustração cartoon personalizada do Zezinho.
 
 - Cadastro de itens em unidade, mililitros ou quilos
 - Abas separadas de Itens e Medicamentos, cada uma com cadastro em modal, lista de ativos e consulta dos arquivados em modal separado com busca e desarquivamento
-- Medicamentos com posologia diária, por dias da semana ou livre; via de administração; período definido ou indeterminado; e dosagem
+- Medicamentos com posologia diária, por dias da semana ou livre; via de administração; período definido ou indeterminado e concentração opcional
 - Um horário por dose nas posologias diária e semanal, exibido também nas Entradas
 - Opção “Imprimir A4” em Medicamentos, com prévia ajustada a uma única folha e grupos por horário; cada medicamento aparece em todas as suas tomadas, com princípio ativo, nomes comerciais, dosagem, posologia, quantidade por tomada quando cadastrada, via e orientações. Medicamentos sem horário aparecem ao final; permite imprimir ou salvar como PDF pelo navegador
 - Agenda de medicamentos acessível por “Agenda” como ação destacada e separada das abas na barra inferior, em modal de tela inteira em `/agenda`, com visualizações de dia e semana, navegação por data e horário atual de Recife; fechar ou voltar retorna à tela anterior, e links diretos também abrem a agenda em tela inteira. Doses seguem os dias e o período de uso cadastrados, com detalhes ao tocar e indicação dos medicamentos sem horário definido
 - Medicamentos identificados pelo nome e concentração, com nomes comerciais em destaque logo abaixo do título
 - Dosagem com até 10 componentes, cada um com princípio ativo, quantidade e unidade próprios; associações exibidas como 400 mg + 80 mg
 - Nomes comerciais opcionais cadastrados um a um, com inclusão por botão/Enter, remoção individual e busca pelo princípio ativo ou marca no cadastro e nas Entradas
-- Próxima compra de medicamentos estimada pela última entrada, quantidade por dose, horários, dias da semana e período de uso; alertas graduais em 5, 3 e 1 dia
+- Próxima compra de comprimidos estimada pela última entrada, quantidade por dose, horários, dias da semana e período de uso; alertas graduais em 5, 3 e 1 dia
 - Estoque de medicamentos em unidades, ml, mg, g ou gotas, independente da dosagem
 - Edição do nome e da unidade dos itens, mantendo os valores das entradas
 - Arquivamento e desarquivamento de itens
@@ -24,7 +24,7 @@ O logo usa uma ilustração cartoon personalizada do Zezinho.
 - Data e hora da entrada editáveis, no fuso de Recife, para registrar compras passadas ou agendar compras futuras
 - Edição e exclusão de entradas já registradas
 - Ajustes de estoque independentes de compras, com saldo absoluto (inclusive zero), data de referência e agendamento; editáveis no histórico sem apagar as movimentações anteriores
-- Estoque estimado dos medicamentos em Hoje, atualizado pelos horários e dias cadastrados; detalhes ao tocar no saldo, com referência, consumo previsto e recompra, sem registrar tomadas como administradas
+- Estoque estimado dos comprimidos em Hoje, atualizado pelos horários e dias cadastrados; detalhes ao tocar no saldo, com referência, consumo previsto e recompra, sem registrar tomadas como administradas
 - Última reposição calculada automaticamente
 - Estimativa de consumo médio por dia após duas compras do mesmo item
 - Histórico das entradas mais recentes
@@ -41,9 +41,7 @@ Aplique a migração `20261030035855_allow_special_control_edits.sql` para permi
 
 A agenda destaca os grupos “Agora” e “Próximo”, com contagem regressiva, e identifica horários passados e posteriores. A linha abaixo da data permite saltar para o próximo grupo, inclusive em outro dia; ao abrir hoje, a agenda posiciona a rolagem perto do próximo horário. Os rótulos acompanham o horário de Recife e não indicam se as doses foram tomadas. Medicamentos sem horário ficam em um grupo próprio dentro de cada dia.
 
-Para cadastrar uma associação, informe o nome completo no campo “Nome de identificação” e use “Adicionar princípio ativo” na dosagem. Identifique cada princípio ativo e sua quantidade/unidade; a lista mantém a ordem informada e aceita unidades diferentes. O nome do componente é opcional quando há apenas um. As dosagens antigas continuam legíveis e passam para o formato de componentes ao salvar uma edição. A busca também encontra os nomes dos componentes.
-
-Medicamentos com múltiplos componentes precisam da quantidade de estoque por dose para gerar a previsão de compra. Por exemplo, uma associação de 400 mg + 80 mg que usa 1 comprimido por tomada deve ter estoque em unidades e quantidade por dose igual a 1. O app não soma as dosagens nem usa a quantidade de um ingrediente para deduzir o consumo da associação.
+Para cadastrar uma associação de comprimidos, marque “Tem mais de um princípio ativo?” e informe cada nome e concentração em g, mg ou mcg. A busca inclui os componentes. O editor abre associações existentes e pede confirmação para remover componentes. Um comprimido simples pode ficar sem concentração. As demais formas mantêm as concentrações existentes e suas unidades originais.
 
 Entradas futuras aparecem como agendadas no histórico. Só passam a contar no estoque, na última reposição, no consumo médio e na previsão de medicamentos na data e hora escolhidas. A tela se atualiza quando chega esse horário; não é preciso registrar a entrada novamente. Compras passadas são ordenadas pela data informada, não pelo momento em que foram cadastradas. Ao registrar uma entrada passada ou futura, informe o saldo que restava antes daquela compra, na data escolhida.
 
@@ -53,7 +51,7 @@ Aplique a migração `20261026210836_add_stock_adjustments.sql` antes de publica
 
 O estoque estimado desconta somente tomadas posteriores ao saldo de referência e até o horário atual de Recife, respeitando dias da semana e o período de uso. O valor exibido não fica negativo; zero aparece como estimado esgotado. Medicamentos conforme necessidade, sem horários completos ou sem quantidade por dose confirmada mantêm o saldo registrado, com a pendência explicada ao tocar. Não se deduz quantidade de comprimidos a partir de mg. Não há baixa persistida por dose nem confirmação de administração.
 
-Na tela Hoje, cada medicamento mostra o saldo atual estimado e a data da última tomada que o estoque cobre. “Acaba em x dias” conta os dias do calendário de Recife até essa data; se a última dose disponível for hoje, mostra “Acaba hoje”. O cálculo respeita horários, quantidade por dose e dias da semana, inclusive quando a última dose disponível e a primeira sem estoque caem no mesmo dia. As linhas usam amarelo-claro quando faltam de 4 a 5 dias, amarelo mais forte de 2 a 3 dias e vermelho para hoje, amanhã ou estoque estimado esgotado, sempre acompanhadas por texto. A previsão de compra mantém o prazo da primeira tomada que o estoque não cobre. Uso conforme necessidade e dados incompletos não recebem uma data inventada nem alerta de prazo.
+Na tela Hoje, cada comprimido elegível mostra o saldo atual estimado e a data da última tomada que o estoque cobre. “Acaba em x dias” conta os dias do calendário de Recife até essa data; se a última dose disponível for hoje, mostra “Acaba hoje”. O cálculo respeita horários, quantidade por dose e dias da semana, inclusive quando a última dose disponível e a primeira sem estoque caem no mesmo dia. As linhas usam amarelo-claro quando faltam de 4 a 5 dias, amarelo mais forte de 2 a 3 dias e vermelho para hoje, amanhã ou estoque estimado esgotado, sempre acompanhadas por texto. A previsão de compra mantém o prazo da primeira tomada que o estoque não cobre. Uso conforme necessidade e dados incompletos não recebem uma data inventada nem alerta de prazo.
 
 Quando ainda não existe um saldo em vigor, o primeiro movimento é um ajuste absoluto previsto para o mesmo dia e há histórico completo, a tela Hoje pode estimar o saldo atual somando ao saldo agendado as doses que ainda ocorrerão até a referência. Essa projeção aparece explicada nos detalhes; ela não altera o ajuste salvo. Compras futuras nunca contam como estoque atual. Sem informações suficientes, o saldo futuro aparece identificado como agendado, sem ser apresentado como uma contagem atual.
 
@@ -61,23 +59,22 @@ A migração `20261027000435_add_medication_schedule_history.sql` registra as po
 
 ## Cadastro, tomada e reposição
 
-- **Medicamento** reúne identificação, forma e concentração por princípio ativo. Se a identificação já é o princípio ativo único, não é preciso repeti-lo. A forma farmacêutica fica em `medication.productForm` e as concentrações continuam em `dosage`.
-- **Posologia** reúne a quantidade por tomada, a unidade de administração, a frequência, os horários, a via e o período. O intervalo inclui as duas datas no calendário de Recife. Uso contínuo mantém o contrato `indefinite`, sem datas. Os sinais do período indicam a vigência da agenda. Nenhuma tela confirma que uma tomada ocorreu.
-- **Estoque** permite registrar um saldo inicial como ajuste na mesma transação do cadastro, após a primeira versão de posologia. Vazio aguarda uma movimentação. Zero é um ajuste válido. O banco exige inteiros nos saldos de unidades e gotas, embora o consumo estimado aceite três casas decimais.
+- **Medicamento** guarda a forma em `productForm`. A concentração opcional fica em `dosage`. A ausência da chave representa concentração não informada. Os formatos legados e as unidades antigas continuam legíveis, inclusive na agenda, na busca e na impressão.
+- **Posologia** guarda a frequência, os horários, a orientação livre, a via e o período. Para comprimidos, a quantidade por tomada aceita até três casas decimais. O modo `intake.stockMode = "tablet"` usa apenas `intake.amount`, com `intake.unit = "comprimido"` e estoque em unidades. Duas tomadas de 0,5 consomem uma unidade. A concentração nunca entra no cálculo.
+- **Perda ou descarte** permite um desconto total explícito em `stockPerDose` no modo `manual`. Por exemplo, uma tomada de 0,5 com descarte da outra metade desconta 1. A agenda e a impressão continuam mostrando a tomada de 0,5.
+- **Entradas** recebe o saldo inicial em “Ajustar estoque”, compras e ajustes posteriores. Os saldos de unidades e gotas continuam inteiros. Se o primeiro saldo de um comprimido cair no minuto do cadastro e da primeira posologia, a referência respeita os segundos do início do histórico. Para outras formas, escolha a unidade das movimentações manuais no cadastro. Não há previsão, desconto automático ou alertas nessas formas.
 
-A nova propriedade opcional `medication.intake` guarda quantidade, unidade e modo de desconto. No modo `same`, comprimido e cápsula correspondem a `unidade`, mL a `ml` e gota a `gotas`. O servidor valida a correspondência e copia a quantidade para `stockPerDose`. Assim, uma tomada registrada de 0,5 comprimido reduz a estimativa em 0,5 unidade. É apenas aritmética de estoque. A concentração em mg nunca participa da conta. Para unidades diferentes, perdas ou descarte, o modo `manual` guarda o desconto explícito. A troca da unidade de estoque exige confirmação no editor e não converte saldos anteriores.
+**Compatibilidade.** A migração `20261226143800_tablet_consumption_optional_strength.sql` torna a concentração opcional e limita a previsão SQL. Mantém as permissões administrativas e os dados gravados. Cada versão do histórico precisa identificar o comprimido pela forma exata (singular ou plural, sem distinguir caixa) ou, na ausência de forma, pela unidade de tomada explícita. Uma forma divergente ou ambígua impede o cálculo. Só uma tomada confirmada em comprimidos permite descontar. No modo antigo `same`, o desconto e a tomada precisam coincidir. Uma unidade genérica de estoque ou um desconto isolado não identificam a tomada.
 
-**Compatibilidade.** Aplique a migração `20261226054500_require_confirmed_consumption.sql` junto da versão que usa essa regra. Ela mantém a assinatura e os privilégios da função interna. Nenhuma linha é atualizada. A previsão SQL e a interface só usam `stockPerDose` explícito, inclusive nas versões históricas. Cadastros antigos sem esse campo deixam de receber estimativas por inferência e mostram “Confirme a quantidade por tomada”. Para configurar, abra os detalhes e edite Estoque por dose. Se houve tomadas sem consumo confirmado desde a referência ou mudança de unidade, confira o saldo e registre um ajuste. As versões anteriores continuam intactas. A agenda e o A4 mostram a quantidade administrada somente quando cadastrada em `intake`. O desconto pode incluir descarte.
+A edição da forma mantém unidade, tomadas, descontos, concentrações e saldos. Corrigir uma forma conflitante que já tinha tomada em comprimidos marca `stockReviewRequired` até a confirmação em Posologia. Cadastros sem tomada ou com divergência continuam editáveis sem ativar o cálculo. Quando houver doses de consumo desconhecido desde o saldo de referência, confira o saldo e registre um ajuste. As versões anteriores continuam intactas.
 
 **Decisões de interface.** A separação entre produto, tomada e agenda segue a [referência da Apple](https://support.apple.com/en-us/105064). O estoque ao fim do cadastro segue a prioridade de [reposição do Medisafe](https://help-center.medisafe.com/en/articles/8103161-can-i-get-reminded-when-it-is-time-to-refill-my-med). A tela Hoje destaca o próximo horário e abre a agenda, com alertas de reposição em texto e cor, inspirados no foco em rotina do [MyTherapy](https://www.mytherapyapp.com/). Não há envio de lembretes.
-
-**Forma e unidade.** A lista inclui “Outra forma” para texto livre. Comprimido e cápsula, inclusive plurais e variantes de caixa ou acento reconhecidas, aparecem como sufixo na tomada. “Usar unidade diferente” abre a escolha explícita. Soluções e outras formas ambíguas exigem escolher a unidade. Não há conversão entre mL e gotas. A edição de forma mantém o texto legado ou a ausência de forma até alteração explícita. A troca exige confirmar que a tomada e o desconto permanecem registrados. Revise divergências em Posologia ou Estoque por dose. Essa mudança reaproveita o JSON existente e dispensa nova migração.
 
 A aplicação usa Tailwind CSS v4 e shadcn/ui adaptado ao Zezinho. Consulte o [inventário de rotas, componentes e exceções de CSS](docs/interface.md).
 
 ## Consulta direta da previsão de estoque
 
-A função administrativa `public.get_medication_stock_forecast()` retorna somente medicamentos ativos, ordenados por urgência e pela primeira dose prevista que o estoque não cobre. Usa os saldos de compras/ajustes, desconta o consumo conforme cada versão da posologia e considera horários de Recife, dias da semana, doses fracionadas e o período de uso. Ela não modifica estoque nem registra doses como administradas.
+A função administrativa `public.get_medication_stock_forecast()` retorna medicamentos ativos, ordenados por urgência e pela primeira dose prevista que o estoque não cobre. Formas com controle manual aparecem como `unavailable`, com nota de estoque manual e sem estimativa. Usa os saldos de compras/ajustes, desconta o consumo conforme cada versão da posologia e considera horários de Recife, dias da semana, doses fracionadas e o período de uso. Ela não modifica estoque nem registra doses como administradas.
 
 ```sql
 select name, estimated_remaining,

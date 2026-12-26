@@ -61,7 +61,7 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
                 <tr key={`${row.id}-${index}`}>
                   <th scope="row">
                     <strong className="text-[10pt] leading-tight font-bold">{row.name}</strong>
-                    <span className="ml-1.5 text-[9pt] text-[#3e5548]">{row.dosage}</span>
+                    {row.dosage && <span className="ml-1.5 text-[9pt] text-[#3e5548]">{row.dosage}</span>}
                     <span className="mt-[3px] block text-[9pt] leading-tight font-semibold text-[#3e5548]">
                       {row.commercialNames === "Não informado" ? "Nome comercial não informado" : row.commercialNames}
                     </span>

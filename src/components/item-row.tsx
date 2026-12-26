@@ -14,7 +14,8 @@ import { MedicationCommercialNames } from "@/components/medication-commercial-na
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import { calendarNow } from "@/lib/medication-calendar";
 import { useCurrentTime } from "@/lib/use-current-time";
-import { intakeLabel, medicationTitle, periodStatus } from "@/lib/medications";
+import { medicationStockPerDose } from "@/lib/medication-stock";
+import { isTablet, intakeLabel, medicationTitle, periodStatus } from "@/lib/medications";
 import type { InventoryItem } from "@/lib/types";
 import { formatDateOnly, unitLabel } from "@/lib/units";
 
@@ -121,7 +122,7 @@ export function ItemRow({ item, disabled = false }: { item: EditableItem; disabl
                 <Badge variant="secondary">{periodStatus(item.medication.period, calendarNow(now).date)}</Badge>
               )}
               {item.medication.intake && <span className="font-medium">{intakeLabel(item.medication)}</span>}
-              {item.medication.stockPerDose === undefined && (
+              {isTablet(item.medication) && !medicationStockPerDose(item.medication, item.unit) && (
                 <span className="font-semibold text-amber-900">Confirme a quantidade por tomada</span>
               )}
             </div>

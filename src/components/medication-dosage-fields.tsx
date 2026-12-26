@@ -1,130 +1,156 @@
 "use client";
 
+import { useId, useRef, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Field, Label, FieldDescription } from "@/components/ui/field";
-import { useId, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { dosageComponents, DOSAGE_UNITS, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
+import { dosageComponents, MAX_DOSAGE_COMPONENTS, TABLET_DOSAGE_UNITS } from "@/lib/medications";
 import type { DosageComponent, MedicationDetails } from "@/lib/types";
 
-function componentDraft(component: DosageComponent, id: number) {
-  const knownUnit = (DOSAGE_UNITS as readonly string[]).includes(component.unit);
+function draft(id: number, component?: DosageComponent) {
   return {
     id,
-    ingredient: component.ingredient ?? "",
-    amount: String(component.amount),
-    unit: knownUnit ? component.unit : "outra",
-    customUnit: knownUnit ? "" : component.unit,
-    focusOnMount: false,
+    ingredient: component?.ingredient ?? "",
+    amount: String(component?.amount ?? ""),
+    unit: component?.unit ?? "",
+    originalUnit: component?.unit,
   };
 }
 
-export function MedicationDosageFields({ medication }: { medication?: MedicationDetails | null }) {
+export function MedicationDosageFields({
+  medication,
+  tablet,
+}: {
+  medication?: MedicationDetails | null;
+  tablet: boolean;
+}) {
   const id = useId();
+  const original = medication ? dosageComponents(medication) : [];
   const [components, setComponents] = useState(() =>
-    medication
-      ? dosageComponents(medication).map(componentDraft)
-      : [{ id: 0, ingredient: "", amount: "", unit: "", customUnit: "", focusOnMount: false }],
+    original.length ? original.map((component, index) => draft(index, component)) : [draft(0)],
   );
   const nextId = useRef(components.length);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const multiple = components.length > 1;
+  const [multiple, setMultiple] = useState(original.length > 1);
+  const [simple, setSimple] = useState(original.length === 1);
+  const [removed, setRemoved] = useState(false);
+  const visible = multiple ? components : simple ? components.slice(0, 1) : [];
+  const hidden = components.slice(visible.length);
+  const needsConfirm = removed || hidden.some((entry) => entry.amount || entry.ingredient || entry.unit);
+  if (!tablet && !original.length) return null;
 
-  function updateComponent(componentId: number, field: "ingredient" | "amount" | "unit" | "customUnit", value: string) {
-    setComponents((current) =>
-      current.map((component) => (component.id === componentId ? { ...component, [field]: value } : component)),
-    );
+  function addComponent() {
+    const component = draft(nextId.current++);
+    setComponents((current) => [...current, component]);
   }
 
   return (
-    <fieldset className="grid min-w-0 gap-3">
-      <legend className="mb-1 text-sm font-semibold">Concentração do produto</legend>
-      <FieldDescription>Use o valor do rótulo para cada princípio ativo.</FieldDescription>
-      {components.map((component, index) => {
-        const componentId = `${id}-component-${component.id}`;
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="sr-only">Concentração do produto</legend>
+      {tablet && (
+        <Label className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            name="association"
+            value="true"
+            checked={multiple}
+            className="size-5 shrink-0 accent-primary"
+            onChange={(event) => {
+              setMultiple(event.target.checked);
+              if (event.target.checked && components.length === 1) addComponent();
+            }}
+          />
+          Tem mais de um princípio ativo?
+        </Label>
+      )}
+      {tablet && !multiple && (
+        <Label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={simple}
+            className="size-5 shrink-0 accent-primary"
+            onChange={(event) => setSimple(event.target.checked)}
+          />
+          Informar concentração (opcional)
+        </Label>
+      )}
+      {visible.length > 0 && (
+        <FieldDescription>Concentração do rótulo. Informe a quantidade por tomada em Posologia.</FieldDescription>
+      )}
+      {visible.map((component, index) => {
+        const prefix = id + "-" + component.id;
+        const units = tablet ? TABLET_DOSAGE_UNITS : [];
+        const legacy = component.originalUnit && !units.includes(component.originalUnit);
+        function update(field: "ingredient" | "amount" | "unit", value: string) {
+          setComponents((current) =>
+            current.map((entry) => (entry.id === component.id ? { ...entry, [field]: value } : entry)),
+          );
+        }
         return (
           <fieldset
-            className={multiple ? "grid min-w-0 gap-3 rounded-xl border border-border p-3" : "grid min-w-0 gap-3"}
             key={component.id}
+            className={multiple ? "grid min-w-0 gap-3 rounded-xl border border-border p-3" : "grid min-w-0 gap-2"}
           >
-            {multiple && <legend className="mb-1 text-sm font-semibold">Componente {index + 1}</legend>}
-            <Field>
-              <Label htmlFor={`${componentId}-ingredient`}>
-                Princípio ativo{" "}
-                {!multiple && <span className="text-xs font-normal text-muted-foreground">(se diferente do nome)</span>}
-              </Label>
-              <Input
-                id={`${componentId}-ingredient`}
-                name="dosageIngredient"
-                value={component.ingredient}
-                onChange={(event) => updateComponent(component.id, "ingredient", event.target.value)}
-                maxLength={80}
-                required={multiple}
-                autoFocus={component.focusOnMount}
-                placeholder="Nome do componente"
-              />
-            </Field>
+            {multiple && <legend className="text-sm font-semibold">Componente {index + 1}</legend>}
+            {multiple || original[component.id]?.ingredient || component.ingredient ? (
+              <Field>
+                <Label htmlFor={prefix + "-ingredient"}>Princípio ativo</Label>
+                <Input
+                  id={prefix + "-ingredient"}
+                  name="dosageIngredient"
+                  required={multiple}
+                  maxLength={80}
+                  value={component.ingredient}
+                  onChange={(event) => update("ingredient", event.target.value)}
+                />
+              </Field>
+            ) : (
+              <input type="hidden" name="dosageIngredient" value={component.ingredient} />
+            )}
             <div className="grid grid-cols-2 gap-3">
               <Field>
-                <Label htmlFor={`${componentId}-amount`}>Concentração</Label>
+                <Label htmlFor={prefix + "-amount"}>Concentração</Label>
                 <Input
-                  id={`${componentId}-amount`}
+                  id={prefix + "-amount"}
                   name="dosageAmount"
                   type="number"
                   inputMode="decimal"
                   min="0.001"
                   max="999999999"
                   step="0.001"
-                  value={component.amount}
-                  onChange={(event) => updateComponent(component.id, "amount", event.target.value)}
                   required
+                  value={component.amount}
+                  onChange={(event) => update("amount", event.target.value)}
                 />
               </Field>
               <Field>
-                <Label htmlFor={`${componentId}-unit`}>Unidade</Label>
+                <Label htmlFor={prefix + "-unit"}>Unidade</Label>
                 <NativeSelect
-                  id={`${componentId}-unit`}
+                  id={prefix + "-unit"}
                   name="dosageUnit"
                   required
                   value={component.unit}
-                  onChange={(event) => updateComponent(component.id, "unit", event.target.value)}
+                  onChange={(event) => update("unit", event.target.value)}
                 >
                   <option value="" disabled>
                     Selecione
                   </option>
-                  {DOSAGE_UNITS.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit}
-                    </option>
+                  {units.map((unit) => (
+                    <option key={unit}>{unit}</option>
                   ))}
-                  <option value="outra">Outra</option>
+                  {legacy && <option value={component.originalUnit}>{component.originalUnit} (registrada)</option>}
                 </NativeSelect>
+                <input type="hidden" name="customDosageUnit" value="" />
               </Field>
             </div>
-            {component.unit === "outra" ? (
-              <Field>
-                <Label htmlFor={`${componentId}-custom-unit`}>Outra unidade</Label>
-                <Input
-                  id={`${componentId}-custom-unit`}
-                  name="customDosageUnit"
-                  value={component.customUnit}
-                  onChange={(event) => updateComponent(component.id, "customUnit", event.target.value)}
-                  maxLength={32}
-                  required
-                />
-              </Field>
-            ) : (
-              <input type="hidden" name="customDosageUnit" value="" />
-            )}
-            {multiple && (
+            {tablet && multiple && components.length > 2 && (
               <Button
                 variant="secondary"
                 type="button"
                 aria-label={`Remover componente ${index + 1}`}
                 onClick={() => {
+                  setRemoved(true);
                   setComponents((current) => current.filter((entry) => entry.id !== component.id));
-                  addButton.current?.focus();
                 }}
               >
                 <Trash2 aria-hidden="true" size={16} /> Remover componente
@@ -133,25 +159,32 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
           </fieldset>
         );
       })}
-      <Button
-        ref={addButton}
-        variant="secondary"
-        type="button"
-        disabled={components.length >= MAX_DOSAGE_COMPONENTS}
-        onClick={() => {
-          const componentId = nextId.current++;
-          setComponents((current) => [
-            ...current,
-            { id: componentId, ingredient: "", amount: "", unit: "", customUnit: "", focusOnMount: true },
-          ]);
-        }}
-      >
-        <Plus aria-hidden="true" size={18} /> Adicionar princípio ativo
-      </Button>
-      {components.length >= MAX_DOSAGE_COMPONENTS && (
-        <FieldDescription role="status">
-          Limite de {MAX_DOSAGE_COMPONENTS} componentes por medicamento.
-        </FieldDescription>
+      {tablet && multiple && (
+        <Button
+          variant="secondary"
+          type="button"
+          disabled={components.length >= MAX_DOSAGE_COMPONENTS}
+          onClick={addComponent}
+        >
+          <Plus aria-hidden="true" size={18} /> Adicionar princípio ativo
+        </Button>
+      )}
+      {needsConfirm && (
+        <Label
+          key={visible.map((entry) => entry.id).join()}
+          className="flex min-h-11 items-center gap-2 text-sm text-destructive"
+        >
+          <input
+            type="checkbox"
+            name="confirmRemoval"
+            value="true"
+            required
+            className="size-5 shrink-0 accent-primary"
+          />
+          {visible.length
+            ? "Confirmo a remoção dos componentes excluídos."
+            : "Confirmo a remoção de toda a concentração."}
+        </Label>
       )}
     </fieldset>
   );

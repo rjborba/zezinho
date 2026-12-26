@@ -30,7 +30,7 @@ function medicationForm(overrides = {}) {
   const fields = {
     name: "Medicamento de teste", kind: "medicamento", unit: "unidade",
     posologyType: "daily", timesPerDay: "2", doseTimes: ["08:00", "20:00"], posologyNotes: "Orientação informada",
-    administrationRoute: "oral", periodType: "indefinite", dosageAmount: "500", dosageUnit: "mg", stockPerDose: "1",
+    administrationRoute: "oral", periodType: "indefinite", dosageAmount: "500", dosageUnit: "mg", productForm: "Comprimido", intakeAmount: "1",
     ...overrides,
   };
   for (const [key, value] of Object.entries(fields)) {
@@ -89,17 +89,17 @@ test("legacy schedules stay readable without inventing medication times", () => 
   assert.equal(posologyLabel(medication), "1 vez ao dia · Seg, Sex");
 });
 
-test("free posology, custom route, custom dosage and date period round-trip", () => {
+test("free posology, custom route, fractional dosage and date period round-trip", () => {
   const medication = parsedMedication({
     posologyType: "free", posologyInstructions: "  Orientação livre\nSegunda linha  ",
     administrationRoute: "outra", customRoute: "Via informada",
     periodType: "range", startDate: "2028-02-29", endDate: "2028-03-15",
-    dosageAmount: "0,125", dosageUnit: "outra", customDosageUnit: "mg/dose",
+    dosageAmount: "0,125", dosageUnit: "mcg",
   });
   assert.equal(posologyLabel(medication), "Orientação livre\nSegunda linha");
   assert.equal(routeLabel(medication), "Via informada");
   assert.equal(periodLabel(medication), "29/02/2028 a 15/03/2028");
-  assert.equal(dosageLabel(medication), "0,125 mg/dose");
+  assert.equal(dosageLabel(medication), "0,125 mcg");
   assert.deepEqual(medication.posology, { type: "free", instructions: "Orientação livre\nSegunda linha" });
 });
 
@@ -127,7 +127,7 @@ test("period validation rejects missing, impossible and reversed dates", () => {
 });
 
 test("medication stock units and labels work without converting historical quantities", () => {
-  for (const unit of ["unidade", "ml", "mg", "g", "gotas"]) assert.ok("data" in parseCatalogForm(medicationForm({ unit })));
+  for (const unit of ["unidade", "ml", "mg", "g", "gotas"]) assert.ok("data" in parseCatalogForm(medicationForm({ unit, productForm: "Creme", intakeAmount: [], dosageAmount: [], dosageUnit: [] })));
   assert.equal(unitLabel("mg", "long"), "miligramas");
   assert.equal(unitLabel("g", "long"), "gramas");
   assert.equal(unitLabel("gotas", "long"), "gotas");
@@ -137,17 +137,17 @@ test("medication stock units and labels work without converting historical quant
   assert.equal(formatQuantity(400, "ml"), "400");
 });
 
-test("stock quantity per dose is required, independent of strength and supports partial units", () => {
+test("tablet intake is required, independent of strength and supports partial units", () => {
   const missing = medicationForm();
-  missing.delete("stockPerDose");
-  assert.deepEqual(parseCatalogForm(missing), { error: "Informe a quantidade de estoque por dose." });
+  missing.delete("intakeAmount");
+  assert.match(parseCatalogForm(missing).error, /comprimidos por tomada/);
   for (const value of ["0.001", "1", "2", "0.5", "0,125", "999999999"]) {
-    const medication = parsedMedication({ stockPerDose: value });
-    assert.equal(medication.stockPerDose, Number(value.replace(",", ".")));
+    const medication = parsedMedication({ intakeAmount: value });
+    assert.equal(medication.intake.amount, Number(value.replace(",", ".")));
     assert.deepEqual(medication.dosage, { components: [{ amount: 500, unit: "mg" }] });
   }
   for (const stockPerDose of ["", " ", "0", "-1", "NaN", "Infinity", "0.0001", "0.00000001", "1000000000"]) {
-    assert.ok("error" in parseCatalogForm(medicationForm({ stockPerDose })), stockPerDose);
+    assert.ok("error" in parseCatalogForm(medicationForm({ intakeAmount: stockPerDose })), stockPerDose);
   }
 });
 
@@ -190,7 +190,7 @@ const combinationFields = {
   name: "Sulfametoxazol + trimetoprim",
   dosageIngredient: [" Sulfametoxazol ", "Trimetoprim"],
   dosageAmount: ["400", "80"], dosageUnit: ["mg", "mg"], customDosageUnit: ["", ""],
-  timesPerDay: "1", doseTimes: ["08:00"], stockPerDose: "1",
+  timesPerDay: "1", doseTimes: ["08:00"], intakeAmount: "1",
 };
 
 test("combination strengths preserve ingredient order and round-trip without summing amounts", () => {
@@ -202,18 +202,18 @@ test("combination strengths preserve ingredient order and round-trip without sum
   assert.equal(dosageLabel(medication), "400 mg + 80 mg");
   assert.equal(dosageLabel(medication, true), "Sulfametoxazol: 400 mg + Trimetoprim: 80 mg");
   assert.equal(medicationTitle(combinationFields.name, medication), "Sulfametoxazol + trimetoprim 400 mg + 80 mg");
-  assert.equal(medication.stockPerDose, 1);
+  assert.equal(medication.intake.amount, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(medication)), medication);
   assert.equal(matchesCatalogSearch({ name: "Associação", medication }, "TRIMETÓPRIM"), true);
 });
 
-test("components support independent units, decimal amounts and aligned custom units", () => {
+test("components support independent units, decimal amounts and aligned mass units", () => {
   const medication = parsedMedication({
     ...combinationFields, dosageIngredient: ["Ingrediente A", "Ingrediente B", "Ingrediente C"],
-    dosageAmount: ["0,125", "25", "5"], dosageUnit: ["mg", "mcg", "outra"], customDosageUnit: ["", "", " UI/dose "],
+    dosageAmount: ["0,125", "25", "5"], dosageUnit: ["mg", "mcg", "g"], customDosageUnit: ["", "", ""],
   });
-  assert.equal(dosageLabel(medication), "0,125 mg + 25 mcg + 5 UI/dose");
-  assert.equal(medication.dosage.components[2].unit, "UI/dose");
+  assert.equal(dosageLabel(medication), "0,125 mg + 25 mcg + 5 g");
+  assert.equal(medication.dosage.components[2].unit, "g");
 });
 
 test("every component must be complete and within limits, including malformed array submissions", () => {
@@ -243,7 +243,11 @@ test("legacy dosage stays readable and can be edited into a single-component rec
   const medication = { ...parsedMedication(), dosage: { amount: 0.125, unit: "mg/dose" } };
   assert.deepEqual(dosageComponents(medication), [{ amount: 0.125, unit: "mg/dose" }]);
   assert.equal(dosageLabel(medication), "0,125 mg/dose");
-  const edited = parsedMedication({ dosageIngredient: "", dosageAmount: "0.125", dosageUnit: "outra", customDosageUnit: "mg/dose" });
+  const data = loadSource("medication-edit-form").medicationEditFormData(
+    { id: "id", name: "Teste", kind: "medicamento", unit: "unidade", medication, requiresSpecialControl: false },
+    "dosage", medicationForm({ dosageIngredient: "", dosageAmount: "0.125", dosageUnit: "mg/dose", customDosageUnit: "" }),
+  );
+  const edited = parseCatalogForm(data).data.medication;
   assert.deepEqual(edited.dosage, { components: [{ amount: 0.125, unit: "mg/dose" }] });
   assert.equal(dosageLabel(edited), dosageLabel(medication));
 });
@@ -265,16 +269,19 @@ test("stock follows the physical intake through the first uncovered dose, never 
   assert.equal(getMedicationRestockForecast(record, now).buyDate, "2026-10-03");
 });
 
-test("common intake units require an exact physical match and explicit mapping for exceptions", () => {
+test("only tablets have intake and explicit exceptions", () => {
   for (const [intakeUnit, unit] of [["comprimido", "unidade"], ["cápsula", "unidade"], ["mL", "ml"], ["gota", "gotas"]]) {
-    assert.equal(parsedMedication({ ...tablet, intakeUnit, unit, intakeAmount: "2" }).stockPerDose, 2);
+    const result = parseCatalogForm(medicationForm({ ...tablet, intakeUnit, unit, intakeAmount: "2" }));
+    if (intakeUnit === "comprimido") assert.equal(result.data.medication.stockPerDose, 2);
+    else assert.ok("error" in result);
   }
   for (const fields of [{ intakeUnit: "mg", unit: "mg" }, { intakeUnit: "mL" }, { intakeUnit: "gota", unit: "ml" },
     { intakeUnit: "unknown" }, { intakeAmount: "0" }, { intakeAmount: "0.0001" }, { stockMode: "other" },
     { stockPerDose: "1" }, { stockMode: "manual", stockPerDose: "" }]) {
     assert.ok("error" in parseCatalogForm(medicationForm({ ...tablet, stockPerDose: "0.5", ...fields })), JSON.stringify(fields));
   }
-  for (const intakeUnit of ["mg", "comprimido"]) {
+  {
+    const intakeUnit = "comprimido";
     const manual = parsedMedication({ ...tablet, intakeUnit, stockMode: "manual", stockPerDose: "1" });
     assert.equal(manual.intake.amount, 0.5);
     assert.equal(manual.stockPerDose, 1);
@@ -284,7 +291,7 @@ test("common intake units require an exact physical match and explicit mapping f
 test("optional initial adjustment distinguishes absent, zero and validated balances", () => {
   assert.equal(parseCatalogForm(medicationForm({ initialStock: "0" })).initialStock, 0);
   assert.equal(parseCatalogForm(medicationForm({ initialStock: "" })).initialStock, undefined);
-  assert.equal(parseCatalogForm(medicationForm({ unit: "ml", initialStock: "0,125" })).initialStock, 0.125);
+  assert.equal(parseCatalogForm(medicationForm({ unit: "ml", productForm: "Creme", intakeAmount: [], dosageAmount: [], dosageUnit: [], initialStock: "0,125" })).initialStock, 0.125);
   for (const initialStock of ["-1", "1.5", "0.0001", "1000000000", "NaN"]) {
     assert.ok("error" in parseCatalogForm(medicationForm({ initialStock })));
   }
@@ -300,4 +307,51 @@ test("period signals use inclusive Recife dates, including single-day courses", 
   assert.equal(periodStatus(period, "2026-11-13"), "Encerrado");
   assert.equal(periodStatus({ ...period, startDate: period.endDate }, period.endDate), "Só hoje");
   assert.equal(periodStatus({ type: "indefinite" }, "2026-11-10"), "Uso contínuo");
+});
+
+test("simple tablets save without a strength, with fractional intake and a real opening balance", () => {
+  const saved = parseCatalogForm(medicationForm({ ...tablet, dosageAmount: [], dosageUnit: [], initialStock: "7" }));
+  assert.ok("data" in saved, JSON.stringify(saved));
+  assert.equal(saved.initialStock, 7);
+  assert.equal(saved.data.medication.stockPerDose, 0.5);
+  assert.equal("dosage" in saved.data.medication, false);
+  assert.equal(medicationTitle("Simples", saved.data.medication), "Simples");
+  assert.equal(matchesCatalogSearch(saved.data, "Simples"), false);
+});
+
+test("new tablet strengths are restricted even for custom units", () => {
+  for (const dosageUnit of ["g", "mg", "mcg"]) assert.equal(parsedMedication({ ...tablet, dosageUnit }).dosage.components[0].unit, dosageUnit);
+  for (const dosageUnit of ["ml", "UI", "%", "outra"]) {
+    assert.ok("error" in parseCatalogForm(medicationForm({ ...tablet, dosageUnit, customDosageUnit: "mg/ml" })));
+  }
+});
+
+test("manual inventory needs an explicit stock unit but no intake, strength or discount", () => {
+  for (const productForm of ["Solução", "Creme", "Cápsula", "Outro produto"]) {
+    const fields = { productForm, unit: "ml", intakeAmount: [], stockPerDose: [], dosageAmount: [], dosageUnit: [], initialStock: "2,5" };
+    const saved = parseCatalogForm(medicationForm(fields));
+    assert.ok("data" in saved, JSON.stringify(saved));
+    assert.equal(saved.data.unit, "ml");
+    assert.equal(saved.initialStock, 2.5);
+    for (const key of ["intake", "dosage", "stockPerDose"]) assert.equal(key in saved.data.medication, false);
+    assert.equal(saved.data.medication.posology.notes, "Orientação informada");
+    assert.ok("error" in parseCatalogForm(medicationForm({ ...fields, unit: "" })));
+  }
+});
+
+test("standard tablet uses only a confirmed intake amount, no duplicate stock or strength fields", () => {
+  const saved = parseCatalogForm(medicationForm({ productForm: "Comprimido", intakeAmount: "0,25",
+    dosageAmount: [], dosageUnit: [], stockPerDose: [] }));
+  assert.ok("data" in saved, JSON.stringify(saved));
+  const medication = saved.data.medication;
+  assert.deepEqual(medication.intake, { amount: 0.25, unit: "comprimido", stockMode: "tablet" });
+  assert.equal("stockPerDose" in medication, false);
+  assert.equal(loadSource("medication-stock").medicationStockPerDose(medication, saved.data.unit).quantity, 0.25);
+});
+
+test("a new tablet cannot save a missing form, reused legacy unit or partial association", () => {
+  for (const change of [{ productForm: "", intakeAmount: [], dosageAmount: [], dosageUnit: [] },
+    { dosageUnit: "UI" }, { association: "true" }]) {
+    assert.ok("error" in parseCatalogForm(medicationForm(change)));
+  }
 });
