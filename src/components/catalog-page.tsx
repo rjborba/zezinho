@@ -39,7 +39,6 @@ async function CatalogContent({ kind }: { kind: RecordKind }) {
         <div>
           <p className="eyebrow">Cadastro</p>
           <h1 className="page-title">{kind === "medicamento" ? "Medicamentos" : "Itens"}</h1>
-          <p className="page-description">Cadastro de {plural}</p>
         </div>
         <div className="catalog-actions">
           {kind === "medicamento" && !error && items.some((item) => item.kind === "medicamento") && (
@@ -56,7 +55,7 @@ async function CatalogContent({ kind }: { kind: RecordKind }) {
         </div>
       )}
 
-      <CatalogList items={catalogItems(items)} archivedItems={catalogItems(archivedItems)} kind={kind} disabled={!configured} />
+      <CatalogList items={catalogItems(items)} archivedItems={catalogItems(archivedItems)} kind={kind} disabled={!configured || error} />
     </>
   );
 }

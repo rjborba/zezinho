@@ -5,7 +5,7 @@ import { Boxes, CalendarDays, Home, PackagePlus, Pill } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 const links = [
-  { href: "/", label: "Início", icon: Home },
+  { href: "/", label: "Hoje", icon: Home },
   { href: "/itens", label: "Itens", icon: Boxes },
   { href: "/medicamentos", label: "Medicamentos", icon: Pill },
   { href: "/entradas", label: "Entrada", icon: PackagePlus },
@@ -16,7 +16,7 @@ export function BottomNav() {
 
   return (
     <div className="bottom-bar">
-      <div className="bottom-bar-content">
+      <div className="mx-auto flex w-full max-w-[640px] items-center gap-2 sm:gap-4">
         <nav className="bottom-nav" aria-label="Navegação principal">
           {links.map(({ href, label, icon: Icon }) => {
             const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -36,9 +36,9 @@ export function BottomNav() {
           })}
         </nav>
         <div className="bottom-bar-action">
-          <Link className="bottom-agenda" href="/agenda" scroll={false} aria-haspopup="dialog">
+          <Link className="bottom-agenda" aria-label="Ver agenda" href="/agenda" scroll={false} aria-haspopup="dialog">
             <CalendarDays aria-hidden="true" size={22} />
-            <span>Ver agenda</span>
+            <span>Agenda</span>
           </Link>
         </div>
       </div>

@@ -92,13 +92,39 @@ test("dosage and stock editors replace only their own fields", () => {
   assert.deepEqual(stock.medication.dosage, item.medication.dosage);
 });
 
-test("a legacy missing quantity is requested during section edits and cannot be silently inferred", () => {
+test("edits preserve unconfigured stock without forcing a mapping on a name change", () => {
   const legacy = { ...item, medication: { ...item.medication, stockPerDose: undefined } };
   const html = renderToStaticMarkup(createElement(ItemForm, { item: legacy, section: "name" }));
-  assert.match(html.match(/<input[^>]*name="stockPerDose"[^>]*>/)?.[0] ?? "", /required/);
-  assert.equal(parse("name", { name: "Novo nome", unit: "unidade", stockPerDose: "1" }, legacy).medication.stockPerDose, 1);
-  const missing = parseCatalogForm(medicationEditFormData(legacy, "name", form({ name: "Novo nome", unit: "unidade" })));
-  assert.match(missing.error, /quantidade de estoque por dose/);
+  assert.doesNotMatch(html, /name="stockPerDose"/);
+  const data = medicationEditFormData(legacy, "name", form({ name: "Novo nome", unit: "ml", stockPerDose: "1" }));
+  assert.equal(data.get("unit"), "unidade");
+  assert.equal(data.has("stockPerDose"), false);
+  assert.ok("error" in parseCatalogForm(data));
+  const saved = parseCatalogForm(data, { preserveMissingStock: true });
+  assert.equal(saved.data.medication.stockPerDose, undefined);
+});
+
+test("section edits retain form, manual loss and intake, even when changing strength", () => {
+  const intake = { amount: 0.25, unit: "comprimido", stockMode: "manual" };
+  const record = { ...item, medication: { ...item.medication, productForm: "Comprimido", intake } };
+  const saved = parse("dosage", { dosageIngredient: "", dosageAmount: "7", dosageUnit: "mg", customDosageUnit: "" }, record);
+  assert.deepEqual(saved.medication.intake, intake);
+  assert.equal(saved.medication.productForm, "Comprimido");
+  assert.equal(saved.medication.stockPerDose, 0.5);
+  const changed = parse("stock", { intakeUnit: "comprimido", intakeAmount: "0.75", unit: "unidade", stockMode: "same" }, record);
+  assert.equal(changed.medication.stockPerDose, 0.75);
+  assert.deepEqual(changed.medication.posology, item.medication.posology);
+});
+
+test("medication creation groups concentration before intake, then schedule and optional balance", () => {
+  const html = renderToStaticMarkup(createElement(ItemForm, { kind: "medicamento" }));
+  const fields = ["name", "productForm", "dosageIngredient", "dosageAmount", "intakeAmount", "posologyType", "periodType", "initialStock"];
+  let previous = -1;
+  for (const name of fields) {
+    const index = html.indexOf('name="' + name + '"');
+    assert.ok(index > previous, name);
+    previous = index;
+  }
 });
 
 test("section editors expose only the chosen inputs and medication rows open details", () => {
@@ -254,4 +280,38 @@ test("details retain schedule history and today's scheduled balance when calcula
     assert.match(scheduled, /<strong>24 un\.<\/strong>/);
     assert.match(scheduled, /Projeção com base no saldo agendado/);
   } finally { uiNow = null; }
+});
+
+test("the list flags missing consumption, and retains the final day in Recife", () => {
+  try {
+    uiNow = Date.parse("2027-01-01T02:59:59Z");
+    const legacy = { ...item, medication: { ...item.medication, stockPerDose: undefined } };
+    const row = () => renderToStaticMarkup(createElement(ItemRow, { item: legacy }));
+    assert.match(row(), /Confirme a quantidade por tomada/);
+    assert.match(row(), /Termina hoje/);
+    uiNow += 1000;
+    assert.match(row(), /Encerrado/);
+  } finally { uiNow = null; }
+});
+
+test("a legacy stock confirmation does not invent missing schedule times", () => {
+  const legacy = { ...item, medication: { ...item.medication, stockPerDose: undefined,
+    posology: { type: "daily", timesPerDay: 1, notes: "Horários pendentes" } } };
+  const data = medicationEditFormData(legacy, "stock", form({ unit: "unidade", stockPerDose: "0.5" }));
+  assert.ok("error" in parseCatalogForm(data));
+  assert.equal(data.get("preserveMissingTimes"), "true");
+  const saved = parseCatalogForm(data, { preserveMissingTimes: true });
+  assert.deepEqual(saved.data.medication.posology, legacy.medication.posology);
+  assert.equal(saved.data.medication.stockPerDose, 0.5);
+  const change = medicationEditFormData(legacy, "posology", form({ posologyType: "daily", timesPerDay: "1" }));
+  assert.equal(change.has("preserveMissingTimes"), false);
+});
+
+test("manual loss is never presented as the administered amount in agenda details", () => {
+  const medication = { ...item.medication, stockPerDose: 1, intake: { amount: 0.5, unit: "comprimido", stockMode: "manual" } };
+  const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, {
+    item: { ...item, medication }, disabled: false, onClose() {}, doseContext: { date: "2026-10-27", time: "08:00" },
+  }));
+  assert.match(html, /0,5 comprimido por tomada/);
+  assert.match(html, /Desconto manual/);
 });

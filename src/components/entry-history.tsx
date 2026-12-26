@@ -53,8 +53,8 @@ function EditableEntryRow({
 
   return (
     <article className="entry-card">
-      <div className="entry-row">
-        <div>
+      <div className="entry-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <div className="col-span-full sm:col-span-1">
           <h3>{entry.itemName}</h3>
           {adjustment && <span className="adjustment-entry-badge">Ajuste de estoque</span>}
           {entry.kind === "medicamento" && <span className="medication-badge">Medicamento</span>}
@@ -70,11 +70,11 @@ function EditableEntryRow({
             )}
           </p>
         </div>
-        <p className="entry-value">
+        <p className="entry-value text-sm font-bold text-primary tabular-nums wrap-anywhere">
           {adjustment ? "Saldo: " : "+"}{formatQuantity(adjustment ? entry.remainingQuantity ?? 0 : entry.quantity, entry.unit)}{" "}
           {unitLabel(entry.unit, "short", adjustment ? entry.remainingQuantity ?? 0 : entry.quantity)}
         </p>
-        <div className="entry-row-actions">
+        <div className="ml-auto flex items-center gap-1.5">
           <button
             className="entry-action"
             type="button"

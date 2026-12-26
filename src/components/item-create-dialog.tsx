@@ -18,7 +18,7 @@ export function ItemCreateDialog({ kind, disabled }: { kind: RecordKind; disable
       </button>
       {message && <p className="form-message success creation-message" role="status"><Check aria-hidden="true" size={18} />{message}</p>}
       {open && (
-        <Modal title={kind === "medicamento" ? "Novo medicamento" : "Novo item"} busy={busy} onClose={() => setOpen(false)}>
+        <Modal className={kind === "medicamento" ? "medication-create" : undefined} title={kind === "medicamento" ? "Novo medicamento" : "Novo item"} busy={busy} onClose={() => setOpen(false)}>
           <ItemForm kind={kind} disabled={disabled} onCancel={() => setOpen(false)} onPendingChange={setBusy} onSuccess={(result) => { setMessage(result); setOpen(false); }} />
         </Modal>
       )}

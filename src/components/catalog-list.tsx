@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Archive } from "lucide-react";
 
+import { Input } from "@/components/ui/input";
 import { ItemRow, type EditableItem } from "@/components/item-row";
 import { Modal } from "@/components/modal";
 import { matchesCatalogSearch } from "@/lib/catalog-search";
@@ -43,7 +44,7 @@ export function CatalogList({ items, archivedItems, kind, disabled }: {
         {kind === "medicamento" && (
           <div className="field-group catalog-search">
             <label htmlFor={searchId}>Buscar medicamento ativo</label>
-            <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Princípio ativo ou nome comercial" />
+            <Input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nome, princípio ativo ou marca" />
           </div>
         )}
         {filteredItems.length > 0 ? (
@@ -80,7 +81,7 @@ function ArchivedCatalog({ items, kind, disabled, onClose }: {
       </p>
       <div className="field-group catalog-search">
         <label htmlFor={searchId}>Buscar {singular} arquivado</label>
-        <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={kind === "medicamento" ? "Princípio ativo ou nome comercial" : "Nome do item"} />
+        <Input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={kind === "medicamento" ? "Nome, princípio ativo ou marca" : "Nome do item"} />
       </div>
       <p className="catalog-archive-count" role="status">{filteredItems.length} {filteredItems.length === 1 ? `${singular} arquivado` : `${plural} arquivados`}</p>
       {filteredItems.length > 0 ? (

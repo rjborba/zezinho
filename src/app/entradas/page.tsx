@@ -40,16 +40,13 @@ async function EntriesContent() {
         </div>
       )}
 
-      <aside className="consumption-tip">
-        <strong>Como calculamos o consumo?</strong>
-        <p>
-          Na próxima compra, o Zezinho compara o saldo anterior com o que ainda
-          restou. Assim, estima quanto foi usado por dia nesse intervalo.
-        </p>
-        <p>A posologia dos medicamentos é apenas informativa e não dá baixa automática no estoque.</p>
-        <p>Entradas futuras ficam agendadas e não alteram o estoque ou a previsão de medicamentos antes da data e hora escolhidas.</p>
-        <p>Use “Ajustar estoque” para informar um saldo total, inclusive zero, sem registrar compra. Ajustes preservam o histórico e só passam a valer na data escolhida; intervalos que envolvem ajustes não entram na média de consumo.</p>
-      </aside>
+      <details className="consumption-tip">
+        <summary className="cursor-pointer text-sm font-semibold">Como funcionam as compras e os ajustes?</summary>
+        <p>A compra soma a quantidade nova ao que restava. Comparando compras, o Zezinho estima o consumo médio diário.</p>
+        <p>O ajuste registra o saldo total, inclusive zero. Preserva o histórico e interrompe o cálculo da média entre compras.</p>
+        <p>Movimentos agendados entram em vigor no horário escolhido. A previsão pode usar um ajuste de hoje como referência quando ainda não há saldo.</p>
+        <p>Os horários dos medicamentos geram estimativas. Nenhuma tomada é registrada automaticamente.</p>
+      </details>
 
       <section aria-labelledby="history-title">
         <div className="section-heading">

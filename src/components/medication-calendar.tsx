@@ -12,7 +12,7 @@ import {
   getMedicationCalendar, getNextMedicationGroup, isCalendarDate,
   type CalendarView,
 } from "@/lib/medication-calendar";
-import { dosageLabel, routeLabel } from "@/lib/medications";
+import { dosageLabel, intakeLabel, routeLabel } from "@/lib/medications";
 import type { MedicationDetails } from "@/lib/types";
 import { useCurrentTime } from "@/lib/use-current-time";
 
@@ -35,10 +35,11 @@ function CalendarMedicationCard({ name, medication, requiresSpecialControl, time
   onSelect: () => void;
 }) {
   const dosage = medication ? dosageLabel(medication) : "Cadastro incompleto";
+  const intake = medication && intakeLabel(medication);
   const administrationRoute = medication ? routeLabel(medication).trim() : "";
 
   return (
-    <button type="button" className={`calendar-event ${color === undefined ? "calendar-event-unscheduled" : `calendar-event-color-${color}`}`} aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dosage, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`} onClick={onSelect}>
+    <button type="button" className={`calendar-event ${color === undefined ? "calendar-event-unscheduled" : `calendar-event-color-${color}`}`} aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dosage, intake, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`} onClick={onSelect}>
       <span className="calendar-event-content">
         <span className="calendar-event-name">
           <strong>{name}</strong>
@@ -50,7 +51,10 @@ function CalendarMedicationCard({ name, medication, requiresSpecialControl, time
             </span>
           )}
         </span>
-        <span>{dosage}</span>
+        <span className="grid gap-0.5 text-sm tabular-nums">
+          {intake && <strong>{intake}</strong>}
+          <span>{medication?.productForm ? medication.productForm + " · " : ""}{dosage}</span>
+        </span>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>

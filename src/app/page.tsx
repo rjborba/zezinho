@@ -5,6 +5,7 @@ import { ArrowRight, PackagePlus, Pill, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { HomeMedicationStockList } from "@/components/home-medication-stock-list";
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
+import { TodaySummary } from "@/components/today-summary";
 import { SetupNotice } from "@/components/setup-notice";
 import { getInventory } from "@/lib/inventory";
 import { medicationTitle } from "@/lib/medications";
@@ -54,9 +55,11 @@ async function HomeContent() {
 
       <section aria-labelledby="quick-actions-title">
         <div className="section-heading">
-          <h2 id="quick-actions-title">Ações rápidas</h2>
+          <h1 id="quick-actions-title" className="text-2xl font-bold tracking-tight">Hoje</h1>
         </div>
-        <div className="quick-grid quick-grid-single">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {!error && <TodaySummary items={stockSections[0].items.map(({ id, name, kind, medication, requiresSpecialControl, archivedAt }) =>
+            ({ id, name, kind, medication, requiresSpecialControl, archivedAt }))} />}
           <Link className="quick-action quick-action-primary" href="/entradas">
             <span className="quick-icon">
               <PackagePlus aria-hidden="true" size={24} strokeWidth={2.2} />
@@ -75,7 +78,7 @@ async function HomeContent() {
           <div className="section-heading">
             <div>
               <h2 id={section.id}>{section.title}</h2>
-              <p>{section.singular === "medicamento" ? "Saldo estimado e previsão de reposição · toque no medicamento para detalhes" : "Compra mais recente + o que ainda restava"}</p>
+              <p>{section.singular === "medicamento" ? "Estimativas por urgência de reposição" : "Compra mais recente + o que ainda restava"}</p>
             </div>
             <Link
               href={section.href}

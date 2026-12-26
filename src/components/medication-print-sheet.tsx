@@ -20,7 +20,7 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
         </div>
         <p>Horários de Recife <span>·</span> Atualizado em {formatDate(generatedAt)}</p>
       </header>
-      <div className={styles.columnLabels} aria-hidden="true"><span>Medicamento · nome comercial · dosagem</span><span>Como tomar · posologia e orientações</span></div>
+      <div className={styles.columnLabels} aria-hidden="true"><span>Medicamento · nome comercial · concentração</span><span>Como tomar · posologia e orientações</span></div>
       {groups.map((group) => (
         <section className={styles.timeGroup} key={group.time} aria-label={group.time || "Sem horário definido"}>
           <header className={styles.groupHeader}>
@@ -30,7 +30,7 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
           <table className={styles.table}>
             <caption className="sr-only">Medicamentos {group.time ? `às ${group.time}` : "sem horário definido"}</caption>
             <colgroup><col className={styles.nameColumn} /><col className={styles.instructionsColumn} /></colgroup>
-            <thead className="sr-only"><tr><th scope="col">Medicamento e dosagem</th><th scope="col">Como tomar</th></tr></thead>
+            <thead className="sr-only"><tr><th scope="col">Medicamento e concentração</th><th scope="col">Como tomar</th></tr></thead>
             <tbody>
               {group.rows.map((row, index) => (
                 <tr key={`${row.id}-${index}`}>

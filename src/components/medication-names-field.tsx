@@ -65,11 +65,11 @@ export function MedicationNamesField({ names, draft, mainName, disabled, onChang
           aria-describedby={`${id}-hint${visibleError ? ` ${id}-error` : ""}`}
           aria-invalid={!!visibleError}
         />
-        <button className="button button-secondary" type="button" onClick={addName} disabled={disabled || !draft.trim()}>
-          <Plus aria-hidden="true" size={17} /> Adicionar nome
+        <button className="button button-secondary" aria-label="Adicionar nome" type="button" onClick={addName} disabled={disabled || !draft.trim()}>
+          <Plus aria-hidden="true" size={17} /> <span className="hidden sm:inline">Adicionar nome</span>
         </button>
       </div>
-      <p className="field-hint" id={`${id}-hint`}>Digite uma marca e clique em Adicionar nome ou pressione Enter.</p>
+      <p className="field-hint" id={`${id}-hint`}>Use + ou Enter para adicionar outra marca.</p>
       {visibleError && <p className="form-message error" id={`${id}-error`} role="alert">{visibleError}</p>}
       {names.length > 0 && (
         <ul className="commercial-name-list" aria-label="Nomes comerciais cadastrados">

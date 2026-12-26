@@ -8,8 +8,9 @@ import { MedicationCalculatedStock } from "@/components/medication-calculated-st
 import { Modal } from "@/components/modal";
 import type { EditableItem } from "@/components/item-row";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
-import { calendarDateLabel } from "@/lib/medication-calendar";
-import { dosageLabel, periodLabel, routeLabel, WEEKDAYS } from "@/lib/medications";
+import { useCurrentTime } from "@/lib/use-current-time";
+import { calendarDateLabel, calendarNow } from "@/lib/medication-calendar";
+import { dosageLabel, intakeLabel, periodLabel, periodStatus, routeLabel, WEEKDAYS } from "@/lib/medications";
 import { formatDateOnly, formatQuantity, unitLabel } from "@/lib/units";
 
 type DetailField = {
@@ -33,6 +34,7 @@ export function MedicationDetailsDialog({ item, disabled, doseContext, onClose }
   const [message, setMessage] = useState("");
   const buttons = useRef<Partial<Record<MedicationEditSection, HTMLButtonElement | null>>>({});
   const editorFormId = useId();
+  const now = useCurrentTime();
   const medication = item.medication;
   const posology = medication?.posology;
 
@@ -44,15 +46,16 @@ export function MedicationDetailsDialog({ item, disabled, doseContext, onClose }
   }
 
   const fields: DetailField[] = [
-    { section: "name", label: "Princípio ativo ou associação", value: item.name, icon: Pill },
-    { section: "dosage", label: "Dosagem", value: medication ? dosageLabel(medication, true) : "Não informada", icon: Pill },
+    { section: "name", label: "Identificação", value: item.name, icon: Pill },
+    { section: "form", label: "Forma farmacêutica", shortLabel: "Forma", value: medication?.productForm || "Não informada", icon: Pill },
+    { section: "dosage", label: "Concentração", value: medication ? dosageLabel(medication, true) : "Não informada", icon: Pill },
+    { section: "posology", label: "Posologia", note: medication ? intakeLabel(medication) || "Quantidade por tomada não informada" : undefined, value: !posology ? "Não informada" : posology.type === "free" ? "Uso conforme orientação"
+      : `${posology.timesPerDay} ${posology.timesPerDay === 1 ? "vez" : "vezes"} ao dia`, icon: Clock3, wide: true },
+    { section: "route", label: "Via de administração", shortLabel: "Via", value: medication ? routeLabel(medication) : "Não informada", icon: Signpost },
+    { section: "period", label: "Período de uso", shortLabel: "Período", note: medication && now !== null ? periodStatus(medication.period, calendarNow(now).date) : undefined, value: medication ? periodLabel(medication) : "Não informado", icon: CalendarDays },
     { section: "stock", label: "Estoque por dose", value: medication?.stockPerDose !== undefined
       ? `${formatQuantity(medication.stockPerDose, item.unit)} ${unitLabel(item.unit, "short", medication.stockPerDose)} por dose`
-      : "Não informado", note: `Estoque em ${unitLabel(item.unit, "long")}`, icon: Package },
-    { section: "route", label: "Via de administração", shortLabel: "Via", value: medication ? routeLabel(medication) : "Não informada", icon: Signpost },
-    { section: "period", label: "Período de uso", shortLabel: "Período", value: medication ? periodLabel(medication) : "Não informado", icon: CalendarDays },
-    { section: "posology", label: "Posologia", value: !posology ? "Não informada" : posology.type === "free" ? "Uso conforme orientação"
-      : `${posology.timesPerDay} ${posology.timesPerDay === 1 ? "vez" : "vezes"} ao dia`, icon: Clock3, wide: true },
+      : "Confirme a quantidade por tomada", note: medication?.intake?.stockMode === "manual" ? "Desconto manual" : `Estoque em ${unitLabel(item.unit, "long")}`, wide: true, icon: Package },
     { section: "names", label: "Nomes comerciais", value: medication?.otherNames?.join(" · ") || "Não informados", icon: Tag, wide: true },
     { section: "specialControl", label: "Controle especial", value: item.requiresSpecialControl ? "Sim" : "Não", icon: ShieldCheck },
   ];

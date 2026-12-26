@@ -9,7 +9,10 @@ import { ItemForm } from "@/components/item-form";
 import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
 import { MedicationCommercialNames } from "@/components/medication-commercial-names";
 import { SpecialControlBadge } from "@/components/special-control-badge";
-import { medicationTitle } from "@/lib/medications";
+import { Badge } from "@/components/ui/badge";
+import { calendarNow } from "@/lib/medication-calendar";
+import { useCurrentTime } from "@/lib/use-current-time";
+import { intakeLabel, medicationTitle, periodStatus } from "@/lib/medications";
 import type { InventoryItem } from "@/lib/types";
 import { formatDateOnly, unitLabel } from "@/lib/units";
 
@@ -60,6 +63,7 @@ export function ItemRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const now = useCurrentTime();
   const isMedication = item.kind === "medicamento";
   const editId = `edit-item-${item.id}`;
   const editForm = editing && (
@@ -87,13 +91,18 @@ export function ItemRow({
             </button>
           ) : medicationTitle(item.name, item.medication)}</h3>
           {item.medication && <MedicationCommercialNames medication={item.medication} />}
+          {item.medication && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+            {now !== null && <Badge variant="secondary">{periodStatus(item.medication.period, calendarNow(now).date)}</Badge>}
+            {item.medication.intake && <span className="font-medium">{intakeLabel(item.medication)}</span>}
+            {item.medication.stockPerDose === undefined && <span className="font-semibold text-amber-900">Confirme a quantidade por tomada</span>}
+          </div>}
           {item.kind === "medicamento" && item.requiresSpecialControl && (
             <div className="medication-badges">
               <SpecialControlBadge required={item.requiresSpecialControl} />
             </div>
           )}
           <p>
-            {unitLabel(item.unit, "long")} · {" "}
+            {isMedication && "Estoque em "}{unitLabel(item.unit, "long")} · {" "}
             {item.lastRestockedAt ? (
               <>
                 Última reposição: {" "}
@@ -102,7 +111,7 @@ export function ItemRow({
                 </time>
               </>
             ) : (
-              "Sem reposição"
+              item.hasEntries ? "Saldo ajustado" : "Sem reposição"
             )}
           </p>
         </div>

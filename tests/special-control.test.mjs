@@ -23,6 +23,7 @@ function loadSource(path, overrides, modules = new Map()) {
     if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`, overrides, modules);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`, overrides, modules);
+    if (["clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier)) return require(specifier);
     assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core"].includes(specifier), specifier);
     return require(specifier);
   }, result, result.exports);
