@@ -1,15 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 
+function getSupabaseSettings() {
+  const localUrl = process.env.ZEZINHO_LOCAL_SUPABASE_URL;
+  if (localUrl) {
+    return { url: localUrl, key: process.env.ZEZINHO_LOCAL_SUPABASE_KEY };
+  }
+
+  return {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  };
+}
+
 export function isSupabaseConfigured() {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  );
+  const { url, key } = getSupabaseSettings();
+  return Boolean(url && key);
 }
 
 export function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const { url, key } = getSupabaseSettings();
 
   if (!url || !key) {
     throw new Error("Supabase não configurado.");
