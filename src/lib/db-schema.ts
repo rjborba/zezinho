@@ -1,0 +1,34 @@
+import { sql } from "drizzle-orm";
+import { boolean, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import type { MedicationDetails, RecordKind, StockEntryType, StockUnit } from "@/lib/types";
+
+// The SQL migrations own constraints, policies, and triggers. These declarations
+// map the existing tables for typed queries.
+export const items = pgTable("items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  unit: text("unit").$type<StockUnit>().notNull(),
+  kind: text("kind").$type<RecordKind>().notNull().default("item"),
+  medication: jsonb("medication").$type<MedicationDetails>(),
+  requires_special_control: boolean("requires_special_control").notNull().default(false),
+  archived_at: timestamp("archived_at", { withTimezone: true, mode: "string" }),
+  created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+});
+
+export const stockEntries = pgTable("stock_entries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  item_id: uuid("item_id").notNull().references(() => items.id, { onDelete: "restrict" }),
+  quantity: numeric("quantity", { precision: 12, scale: 3, mode: "number" }).notNull(),
+  remaining_quantity: numeric("remaining_quantity", { precision: 12, scale: 3, mode: "number" }),
+  entry_type: text("entry_type").$type<StockEntryType>().notNull().default("purchase"),
+  created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+});
+
+export const medicationScheduleHistory = pgTable("medication_schedule_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  item_id: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  effective_at: timestamp("effective_at", { withTimezone: true, mode: "string" }).notNull().default(sql`clock_timestamp()`),
+  medication: jsonb("medication").$type<MedicationDetails>(),
+  unit: text("unit").$type<StockUnit>().notNull(),
+});

@@ -13,7 +13,7 @@ export const sessionCookieOptions = {
 
 export function requiresAccessPassword() {
   return Boolean(
-    process.env.ZEZINHO_LOCAL_SUPABASE_URL ||
+    process.env.ZEZINHO_DATABASE_URL ||
       process.env.ZEZINHO_ACCESS_PASSWORD_HASH ||
       process.env.ZEZINHO_SESSION_SECRET,
   );

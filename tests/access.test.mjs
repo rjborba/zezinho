@@ -17,12 +17,12 @@ function passwordHash(value) {
 }
 
 test("a instância local permanece fechada sem as duas configurações de acesso", () => {
-  process.env.ZEZINHO_LOCAL_SUPABASE_URL = "http://proxy:8080";
+  process.env.ZEZINHO_DATABASE_URL = "postgresql://app@db/zezinho_test";
   assert.equal(requiresAccessPassword(), true);
   assert.equal(hasAccessSettings(), false);
   assert.equal(hasAccessSession(undefined), false);
   assert.throws(createAccessSession);
-  delete process.env.ZEZINHO_LOCAL_SUPABASE_URL;
+  delete process.env.ZEZINHO_DATABASE_URL;
 });
 
 test("a sessão rejeita adulteração, expiração e rotação da senha", async (t) => {

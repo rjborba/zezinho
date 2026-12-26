@@ -6,6 +6,8 @@ import { runInThisContext } from "node:vm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { getTableColumns } from "drizzle-orm";
+import { inventoryDatabase } from "./fixtures/inventory-db.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -21,7 +23,7 @@ function loadSource(path, overrides, modules = new Map()) {
     if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`, overrides, modules);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`, overrides, modules);
-    assert.ok(["react", "react/jsx-runtime", "lucide-react"].includes(specifier), specifier);
+    assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core"].includes(specifier), specifier);
     return require(specifier);
   }, result, result.exports);
   modules.set(path, result.exports);
@@ -43,21 +45,17 @@ test("inventory selects and exposes special-control flags without changing stock
   ];
   const before = JSON.stringify(rows);
   let selected;
-  const supabase = { from(table) {
-    return {
-      select(columns) { if (table === "items") selected = columns; return this; },
-      order() { return this; }, limit() { return this; },
-      then(resolve, reject) { return Promise.resolve({ data: table === "items" ? rows : [], error: null }).then(resolve, reject); },
-    };
-  } };
+  const database = inventoryDatabase(rows, [], (table, fields) => {
+    selected ??= fields ?? getTableColumns(table);
+  });
   const { getInventory } = loadSource("lib/inventory.ts", {
     "next/cache": { cacheLife() {}, cacheTag() {} },
     "next/server": { connection: async () => {} },
-    "@/lib/supabase": { getSupabase: () => supabase, isSupabaseConfigured: () => true },
+    "@/lib/db": { getDb: () => database, isDatabaseConfigured: () => true },
   });
   const inventory = await getInventory();
   assert.equal(inventory.error, false);
-  assert.ok(selected.split(",").includes("requires_special_control"));
+  assert.ok(Object.hasOwn(selected, "requires_special_control"));
   assert.deepEqual(inventory.items.map((item) => item.requiresSpecialControl), [true, false, false]);
   assert.equal(inventory.archivedItems[0].requiresSpecialControl, true);
   assert.ok(inventory.items.every((item) => !Object.hasOwn(item, "requiresPrescription")));
@@ -69,7 +67,7 @@ test("demo records explicitly default to no special-control flag", async () => {
   const { getInventory } = loadSource("lib/inventory.ts", {
     "next/cache": { cacheLife() {}, cacheTag() {} },
     "next/server": { connection: async () => {} },
-    "@/lib/supabase": { isSupabaseConfigured: () => false },
+    "@/lib/db": { isDatabaseConfigured: () => false },
   });
   const inventory = await getInventory();
   assert.equal(inventory.configured, false);
@@ -82,15 +80,20 @@ test("normal catalog edits leave the separate database special-control flag unto
   const { updateItemAction } = loadSource("app/actions.ts", {
     "next/cache": { revalidatePath() {}, updateTag() {} },
     "@/lib/catalog-validation": { parseCatalogForm: () => ({ data: payload }) },
-    "@/lib/supabase": { isSupabaseConfigured: () => true, getSupabase: () => ({ from() {
-      return { update(data) { updated = data; return this; }, eq() { return this; }, select() { return this; }, maybeSingle: async () => ({ data: { id: "required" }, error: null }) };
-    } }) },
+    "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
+      insert() { return { values: async (data) => { updated = data; } }; },
+      update() { return {
+        set(data) { updated = data; return this; },
+        where() { return this; },
+        returning: async () => [{ id: "medication" }],
+      }; },
+    }) },
   });
   const form = new FormData();
   form.set("itemId", "required");
   const result = await updateItemAction(undefined, form);
   assert.equal(result.status, "success");
-  assert.equal(updated, payload);
+  assert.deepEqual(updated, payload);
   assert.equal(Object.hasOwn(updated, "requires_special_control"), false);
 });
 
@@ -98,13 +101,14 @@ test("catalog actions save explicit special-control choices and preserve omitted
   let saved;
   const { createItemAction, updateItemAction } = loadSource("app/actions.ts", {
     "next/cache": { revalidatePath() {}, updateTag() {} },
-    "@/lib/supabase": { isSupabaseConfigured: () => true, getSupabase: () => ({ from() {
-      return {
-        insert: async (data) => { saved = data; return { error: null }; },
-        update(data) { saved = data; return this; }, eq() { return this; }, select() { return this; },
-        maybeSingle: async () => ({ data: { id: "medication" }, error: null }),
-      };
-    } }) },
+    "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
+      insert() { return { values: async (data) => { saved = data; } }; },
+      update() { return {
+        set(data) { saved = data; return this; },
+        where() { return this; },
+        returning: async () => [{ id: "medication" }],
+      }; },
+    }) },
   });
   for (const action of [createItemAction, updateItemAction]) {
     for (const [values, expected] of [[[], undefined], [["false"], false], [["false", "true"], true], [["true"], true]]) {

@@ -30,7 +30,7 @@ O logo usa uma ilustração cartoon personalizada do Zezinho.
 - Histórico das entradas mais recentes
 - Interface responsiva, otimizada para celular
 - Resumo denso de medicamentos no Início, com princípio ativo, nomes comerciais, dosagem e quantidade em estoque, sem blocos repetidos de reposição ou consumo
-- Banco preparado para Supabase
+- PostgreSQL com acesso direto via Drizzle no servidor
 - Projeto pronto para publicar na Vercel
 
 A posologia é informativa: não gera recomendações médicas nem baixa automática de estoque. Medicamentos também podem ser editados e arquivados.
@@ -76,7 +76,7 @@ Para buscar apenas os próximos sete dias, acrescente `where status = 'estimated
 
 `estimated_remaining` é o saldo atual estimado. `first_uncovered_at` é o prazo para reposição, e não o horário da última dose disponível. Nesta consulta administrativa, `days_left` conta os dias até esse prazo; na interface, “Acaba hoje”, “Acaba amanhã” e “Acaba em x dias” usam a última dose disponível. Portanto, esses contadores podem ser diferentes. `exhausted` identifica saldo estimado zero; esses medicamentos vêm primeiro. Os estados `covered` (saldo cobre o tratamento), `ended` (período encerrado) e `unavailable` (dados insuficientes ou uso conforme necessidade) aparecem depois das previsões com data. `note` explica estimativas indisponíveis. `stock_reference_at`, `stock_reference_quantity` e `scheduled_reference` permitem conferir a referência usada.
 
-A função e os auxiliares de cálculo são `SECURITY INVOKER`, com execução restrita ao proprietário e `service_role`. A integração administrativa pode usar SQL ou `supabase.rpc('get_medication_stock_forecast')`; o aplicativo com chave publicável não ganha acesso a essa RPC. As políticas e os dados existentes permanecem sob as permissões de cada chamador.
+A função e os auxiliares de cálculo são `SECURITY INVOKER`, com execução restrita ao proprietário e `service_role`. A integração administrativa pode consultar a função via SQL. O usuário de banco do aplicativo não tem permissão de execução. As políticas e os dados existentes permanecem sob as permissões de cada chamador.
 
 Para validar o cálculo contra o TypeScript do aplicativo, execute `node scripts/check-medication-forecast.mjs` e rode o SQL gerado no banco com as migrações aplicadas. O verificador compara saldos e prazos de reposição, convertendo o contador do aplicativo para a regra administrativa. Ele usa apenas cenários sintéticos e não grava dados. `tests/medication-stock-forecast.sql` verifica a consulta integrada, ordenação, compras futuras, arquivamento e permissões, com rollback de todas as suas inserções.
 
@@ -88,31 +88,16 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Sem as variáveis do Supabase, o app abre em modo de demonstração e não salva alterações.
+Sem `ZEZINHO_DATABASE_URL`, o app abre em modo de demonstração. Com o banco configurado, o login compartilhado é obrigatório.
 
 Para verificar validações e tipos: `npm test`, `npm run lint` e `npm run build`.
 
 Para verificar as restrições de dosagem no banco, execute `tests/medication-dosage.sql` em um banco de teste com todas as migrações aplicadas. O teste usa o papel `anon` e desfaz as próprias inserções e alterações ao terminar.
 
-## Configurar o Supabase
+## Configurar o PostgreSQL na VPS
 
-1. Crie um projeto em [supabase.com](https://supabase.com).
-2. Abra o **SQL Editor** e execute, em ordem, os arquivos da pasta `supabase/migrations`.
-3. No painel do projeto, abra **Connect** e copie a URL e a chave publicável.
-4. Preencha `.env.local`:
+Aplique os arquivos de `supabase/migrations/` em ordem. Eles são a fonte do esquema, das políticas de acesso, das restrições e dos gatilhos. As definições Drizzle mapeiam as tabelas existentes para consultas tipadas.
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_sua_chave
-```
+No Coolify, configure `ZEZINHO_DATABASE_URL` como variável de execução. O usuário de conexão da demo herda as permissões do papel `anon` e tem acesso ao banco da demo. Configure também o hash da senha compartilhada e a chave de sessão conforme `.env.example`.
 
-Ao atualizar uma instalação existente, aplique `20261025173749_add_medication_dosage_components.sql` antes de publicar a versão com múltiplos componentes. A migração aceita os dois formatos de dosagem, preserva os demais campos e não reescreve medicamentos ou entradas de estoque.
-
-> Esta primeira versão é um estoque compartilhado e não possui login. As políticas do banco permitem leitura e cadastro com a chave publicável. Antes de usar com dados sensíveis ou abrir o endereço ao público, adicione autenticação.
-
-## Publicar na Vercel
-
-1. Envie este projeto para um repositório Git.
-2. Importe o repositório em [vercel.com/new](https://vercel.com/new).
-3. Cadastre as duas variáveis do `.env.example` em **Environment Variables**.
-4. Publique. A Vercel detecta o Next.js automaticamente.
+O ambiente de teste acompanha o branch `coolify/demo`. O Coolify atualiza o Next.js após os checks do GitHub e mantém o volume PostgreSQL entre deploys.

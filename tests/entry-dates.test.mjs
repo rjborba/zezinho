@@ -6,6 +6,8 @@ import { runInThisContext } from "node:vm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { getTableName } from "drizzle-orm";
+import { inventoryDatabase } from "./fixtures/inventory-db.mjs";
 
 const require = createRequire(import.meta.url);
 function sourceLoader(overrides = {}, globals = {}) {
@@ -19,7 +21,7 @@ function sourceLoader(overrides = {}, globals = {}) {
       if (specifier in overrides) return overrides[specifier];
     if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
       if (specifier.startsWith("@/")) return load(`${specifier.slice(2)}.${specifier.startsWith("@/components/") ? "tsx" : "ts"}`);
-      assert.ok(["react", "react/jsx-runtime", "lucide-react"].includes(specifier), specifier);
+      assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core"].includes(specifier), specifier);
       return require(specifier);
     }, result, result.exports, globals.Date ?? Date, globals.document, globals.setTimeout ?? setTimeout, globals.clearTimeout ?? clearTimeout);
     modules.set(path, result.exports);
@@ -160,18 +162,37 @@ function actionsFixture(options = {}) {
   const writes = [];
   const invalidations = [];
   const item = { name: "Teste", unit: "ml", kind: "item", archived_at: null, ...options.item };
-  const previous = options.previous ?? { created_at: "2026-10-06T15:00:39.123456Z" };
-  const supabase = { from(table) {
-    let updating = false;
-    return {
-      select() { return this; }, eq() { return this; },
-      async single() { assert.equal(table, "items"); return { data: item, error: null }; },
-      async maybeSingle() { return { data: updating ? options.updated === false ? null : { id: "entry" } : options.missing ? null : previous, error: null }; },
-      async insert(data) { writes.push({ type: "insert", table, data }); return { error: null }; },
-      update(data) { updating = true; writes.push({ type: "update", table, data }); return this; },
-    };
-  } };
-  const actions = sourceLoader({ "next/cache": { revalidatePath: (path) => invalidations.push(path), updateTag: (tag) => invalidations.push(tag) }, "@/lib/supabase": { getSupabase: () => supabase, isSupabaseConfigured: () => true } })("app/actions.ts");
+  const previous = options.previous ?? { created_at: "2026-10-06T15:00:39.123456Z", entry_type: "purchase" };
+  const database = {
+    transaction(work) { return work(this); },
+    select() {
+      let table;
+      return {
+        from(value) { table = getTableName(value); return this; },
+        where() { return this; },
+        limit() { return this; },
+        for() { return this; },
+        then(resolve, reject) {
+          const rows = table === "items" ? [item] : options.missing ? [] : [previous];
+          return Promise.resolve(rows).then(resolve, reject);
+        },
+      };
+    },
+    insert(table) {
+      return { values(data) { writes.push({ type: "insert", table: getTableName(table), data }); } };
+    },
+    update(table) {
+      return {
+        set(data) { writes.push({ type: "update", table: getTableName(table), data }); return this; },
+        where() { return this; },
+        returning: async () => options.updated === false ? [] : [{ id: "entry" }],
+      };
+    },
+  };
+  const actions = sourceLoader({
+    "next/cache": { revalidatePath: (path) => invalidations.push(path), updateTag: (tag) => invalidations.push(tag) },
+    "@/lib/db": { getDb: () => database, isDatabaseConfigured: () => true },
+  })("app/actions.ts");
   const form = (overrides = {}) => {
     const data = new FormData();
     for (const [key, value] of Object.entries({ entryId: "entry", itemId: "item", kind: "item", quantity: "12.5", remainingQuantity: "3", entryDate: "2026-10-06T12:00", ...overrides })) data.set(key, value);
@@ -265,13 +286,11 @@ test("inventory requests re-evaluate the same database snapshot when a scheduled
     items: [{ id: "item", name: "Teste", unit: "unidade", kind: "item", medication: null, archived_at: null, created_at: "2026-10-01T10:00:00Z", stock_entries: [existing, future] }],
     stock_entries: [{ id: "future", item_id: "item", ...future, items: { name: "Teste", unit: "unidade", kind: "item" } }],
   };
-  const supabase = { from(table) {
-    return { select() { return this; }, order() { return this; }, limit() { return this; }, then(resolve, reject) { return Promise.resolve({ data: rows[table], error: null }).then(resolve, reject); } };
-  } };
+  const database = inventoryDatabase(rows.items, rows.stock_entries);
   const { getInventory } = sourceLoader({
     "next/cache": { cacheLife() {}, cacheTag() {} },
     "next/server": { connection: async () => { connections += 1; } },
-    "@/lib/supabase": { getSupabase: () => supabase, isSupabaseConfigured: () => true },
+    "@/lib/db": { getDb: () => database, isDatabaseConfigured: () => true },
   }, { Date: class extends Date { constructor(value) { super(value ?? clock); } } })("lib/inventory.ts");
   const before = JSON.stringify(rows);
   const scheduled = await getInventory();

@@ -6,7 +6,7 @@ export function SetupNotice() {
       <Database aria-hidden="true" size={20} />
       <div>
         <strong>Modo de demonstração</strong>
-        <p>Conecte o Supabase para salvar seus dados de verdade.</p>
+        <p>Conecte o PostgreSQL para salvar seus dados de verdade.</p>
       </div>
     </aside>
   );
