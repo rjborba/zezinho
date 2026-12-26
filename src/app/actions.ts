@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 
 import type { ActionState } from "@/lib/action-state";
@@ -39,7 +39,19 @@ export async function createItemAction(
   if ("error" in parsed) return { status: "error", message: parsed.error };
   const { name } = parsed.data;
   try {
-    await getDb().insert(items).values(parsed.data);
+    const initialStock = parsed.initialStock;
+    if (initialStock === undefined) {
+      await getDb().insert(items).values(parsed.data);
+    } else {
+      await getDb().transaction(async (tx) => {
+        const [item] = await tx.insert(items).values(parsed.data).returning({ id: items.id });
+        // The schedule trigger runs after INSERT. now() would predate that snapshot.
+        await tx.insert(stockEntries).values({
+          item_id: item.id, entry_type: "adjustment", quantity: 0,
+          remaining_quantity: initialStock, created_at: sql`clock_timestamp()`,
+        });
+      });
+    }
   } catch (error) {
     if (isUniqueViolation(error)) {
       return { status: "error", message: "Esse nome já está cadastrado." };
@@ -69,16 +81,26 @@ export async function updateItemAction(
     return { status: "error", message: "Item não encontrado." };
   }
 
-  const parsed = parseCatalogForm(formData);
+  const preserveMissingStock = formData.get("preserveMissingStock") === "true";
+  const preserveMissingTimes = formData.get("preserveMissingTimes") === "true";
+  const parsed = parseCatalogForm(formData, { preserveMissingStock, preserveMissingTimes });
   if ("error" in parsed) return { status: "error", message: parsed.error };
 
   try {
+    // Reject stale section saves instead of overwriting another edit or
+    // clearing a mapping that has since been confirmed.
+    const previous = formData.get("previousMedication");
     const [updated] = await getDb()
       .update(items)
       .set(parsed.data)
-      .where(eq(items.id, itemId))
+      .where(and(
+        eq(items.id, itemId),
+        previous ? sql`${items.medication} = ${String(previous)}::jsonb and ${items.unit} = ${String(formData.get("previousUnit"))}` : undefined,
+        preserveMissingTimes ? sql`${items.medication}->'posology' = ${JSON.stringify(parsed.data.medication?.posology)}::jsonb` : undefined,
+        preserveMissingStock ? sql`not (${items.medication} ? 'stockPerDose') and ${items.unit} = ${parsed.data.unit}` : undefined,
+      ))
       .returning({ id: items.id });
-    if (!updated) return { status: "error", message: "Item não encontrado." };
+    if (!updated) return { status: "error", message: previous ? "Cadastro alterado. Atualize a página e tente novamente." : "Item não encontrado." };
   } catch (error) {
     if (isUniqueViolation(error)) {
       return { status: "error", message: "Esse nome já está cadastrado." };

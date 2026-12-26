@@ -13,6 +13,9 @@ export type DosageComponent = {
 
 export type MedicationDetails = {
   otherNames?: string[];
+  productForm?: string;
+  // Absent on legacy records. Never reconstruct this from inventory loss.
+  intake?: { amount: number; unit: string; stockMode: "same" | "manual" };
   posology:
     // Older medications may not have dose times until they are edited.
     | { type: "daily"; timesPerDay: number; times?: string[]; notes: string }

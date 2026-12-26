@@ -1,6 +1,5 @@
-import { dosageLabel, posologyLabel, routeLabel } from "@/lib/medications";
+import { dosageLabel, intakeLabel, posologyLabel, routeLabel } from "@/lib/medications";
 import type { InventoryItem } from "@/lib/types";
-import { formatQuantity, unitLabel } from "@/lib/units";
 
 export type PrintableMedication = Pick<InventoryItem, "id" | "name" | "kind" | "archivedAt" | "medication" | "unit" | "requiresSpecialControl">;
 
@@ -27,9 +26,7 @@ export function medicationPrintRows(items: PrintableMedication[]) {
           : `${posologyLabel({ ...medication, posology: { ...posology, times: [], notes: "" } })}${posology.type === "daily" ? " · Todos os dias" : ""}`,
       instructions: posology?.type === "free" ? posology.instructions : posology?.notes || "",
       route: medication ? routeLabel(medication) || "Não informada" : "Não informada",
-      amountPerDose: medication?.stockPerDose != null
-        ? `${formatQuantity(medication.stockPerDose, item.unit)} ${unitLabel(item.unit)} por tomada`
-        : "",
+      amountPerDose: medication ? intakeLabel(medication) : "",
     };
   }).sort((a, b) => (a.times[0] ?? "99:99").localeCompare(b.times[0] ?? "99:99") || a.name.localeCompare(b.name, "pt-BR"));
 }

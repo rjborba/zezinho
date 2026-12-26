@@ -1,4 +1,5 @@
-import { ADMINISTRATION_ROUTES, DOSAGE_UNITS, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
+import { ADMINISTRATION_ROUTES, DOSAGE_UNITS, INTAKE_UNITS, matchingStockUnit, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
+import { isCountUnit } from "@/lib/units";
 import { medicationNamesError, normalizeMedicationNames } from "@/lib/medication-names";
 import { MEDICATION_STOCK_UNITS, UNITS, type DosageComponent, type MedicationDetails, type RecordKind, type StockUnit } from "@/lib/types";
 
@@ -10,7 +11,7 @@ type CatalogRecord = {
   requires_special_control?: boolean;
 };
 
-type CatalogResult = { data: CatalogRecord } | { error: string };
+type CatalogResult = { data: CatalogRecord; initialStock?: number } | { error: string };
 
 function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
@@ -18,7 +19,11 @@ function isCalendarDate(value: string): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-export function parseCatalogForm(formData: FormData): CatalogResult {
+function validAmount(value: number) {
+  return Number.isFinite(value) && value >= 0.001 && value <= 999999999 && value === Math.round(value * 1000) / 1000;
+}
+
+export function parseCatalogForm(formData: FormData, { preserveMissingStock = false, preserveMissingTimes = false } = {}): CatalogResult {
   const field = (name: string) => String(formData.get(name) ?? "").trim();
   const name = field("name");
   const kind = field("kind") || "item";
@@ -57,16 +62,17 @@ export function parseCatalogForm(formData: FormData): CatalogResult {
     const notes = field("posologyNotes");
     if (!Number.isInteger(timesPerDay) || timesPerDay < 1 || timesPerDay > 99) return { error: "Informe a frequência por dia, de 1 a 99 vezes." };
     const times = formData.getAll("doseTimes").map((time) => String(time).trim());
-    if (times.length !== timesPerDay || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+    const missingTimes = preserveMissingTimes && times.length === 0;
+    if (!missingTimes && (times.length !== timesPerDay || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
       return { error: "Informe um horário válido para cada dose." };
     }
     if (notes.length > 1000) return { error: "Use até 1.000 caracteres nas instruções da posologia." };
     if (posologyType === "weekly") {
       const rawDays = formData.getAll("daysOfWeek").map(String);
       if (!rawDays.length || rawDays.some((day) => !/^[0-6]$/.test(day))) return { error: "Escolha pelo menos um dia da semana." };
-      posology = { type: "weekly", timesPerDay, times, daysOfWeek: [...new Set(rawDays.map(Number))], notes };
+      posology = { type: "weekly", timesPerDay, ...(missingTimes ? {} : { times }), daysOfWeek: [...new Set(rawDays.map(Number))], notes };
     } else {
-      posology = { type: "daily", timesPerDay, times, notes };
+      posology = { type: "daily", timesPerDay, ...(missingTimes ? {} : { times }), notes };
     }
   } else {
     return { error: "Escolha como informar a posologia." };
@@ -114,11 +120,42 @@ export function parseCatalogForm(formData: FormData): CatalogResult {
     components.push({ ...(ingredient ? { ingredient } : {}), amount, unit: dosageUnit });
   }
 
-  const stockPerDoseText = field("stockPerDose");
-  if (!stockPerDoseText) return { error: "Informe a quantidade de estoque por dose." };
-  const stockPerDose = Number(stockPerDoseText.replace(",", "."));
-  if (!Number.isFinite(stockPerDose) || stockPerDose < 0.001 || stockPerDose > 999999999 || Math.abs(stockPerDose * 1000 - Math.round(stockPerDose * 1000)) > 0.0001) {
-    return { error: "Informe uma quantidade de estoque por dose maior que zero, com até 3 casas decimais." };
+  const productForm = field("productForm");
+  if (productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
+  const medication: MedicationDetails = { otherNames, posology, administrationRoute, customRoute, period, dosage: { components } };
+  if (productForm) medication.productForm = productForm;
+
+  const intakeUnit = field("intakeUnit");
+  const mode = field("stockMode");
+  const rawStock = field("stockPerDose");
+  let consumption = Number(rawStock.replace(",", "."));
+  if (intakeUnit || field("intakeAmount") || mode) {
+    const amount = Number(field("intakeAmount").replace(",", "."));
+    if (!validAmount(amount) || !INTAKE_UNITS.some((value) => value === intakeUnit)) {
+      return { error: "Confira a quantidade por tomada e a unidade de administração." };
+    }
+    if (mode !== "same" && mode !== "manual") return { error: "Escolha como descontar o estoque." };
+    if (mode === "same") {
+      if (matchingStockUnit(intakeUnit) !== unit || (rawStock && consumption !== amount)) {
+        return { error: "Unidades ou quantidades diferentes exigem desconto manual." };
+      }
+      consumption = amount;
+    }
+    medication.intake = { amount, unit: intakeUnit, stockMode: mode };
   }
-  return { data: { name, kind, unit: unit as StockUnit, ...specialControl, medication: { otherNames, posology, administrationRoute, customRoute, period, dosage: { components }, stockPerDose } } };
+  if (rawStock || mode === "same") {
+    if (!validAmount(consumption)) return { error: "Informe uma quantidade de estoque por dose maior que zero, com até 3 casas decimais." };
+    medication.stockPerDose = consumption;
+  } else if (!preserveMissingStock || medication.intake) {
+    return { error: "Informe a quantidade de estoque por dose." };
+  }
+
+  const data: CatalogRecord = { name, kind, unit: unit as StockUnit, ...specialControl, medication };
+  const balance = field("initialStock");
+  if (!balance) return { data };
+  const initialStock = Number(balance.replace(",", "."));
+  if ((initialStock !== 0 && !validAmount(initialStock)) || (isCountUnit(data.unit) && !Number.isInteger(initialStock))) {
+    return { error: "Confira o saldo inicial. Use valores inteiros para unidades e gotas." };
+  }
+  return { data, initialStock };
 }

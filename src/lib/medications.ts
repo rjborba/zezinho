@@ -62,3 +62,34 @@ export function periodLabel(medication: MedicationDetails): string {
   const formatDate = (date: string) => date.split("-").reverse().join("/");
   return `${formatDate(medication.period.startDate)} a ${formatDate(medication.period.endDate)}`;
 }
+
+// Only these administration units describe the same physical stock.
+export const INTAKE_UNITS = ["comprimido", "cápsula", "mL", "gota", "mg", "g", "UI", "aplicação", "jato", "ampola", "sachê", "unidade"] as const;
+
+export function matchingStockUnit(unit: string) {
+  switch (unit) {
+    case "comprimido":
+    case "cápsula": return "unidade";
+    case "mL": return "ml";
+    case "gota": return "gotas";
+    default: return null;
+  }
+}
+
+export function intakeLabel({ intake }: MedicationDetails) {
+  if (!intake) return "";
+  const { amount, unit } = intake;
+  const plural = amount > 1 && !["mL", "mg", "g", "UI"].includes(unit);
+  const label = plural ? (unit === "aplicação" ? "aplicações" : unit + "s") : unit;
+  return `${amount.toLocaleString("pt-BR")} ${label} por tomada`;
+}
+
+export function periodStatus(period: MedicationDetails["period"], today: string) {
+  if (period.type === "indefinite") return "Uso contínuo";
+  if (today < period.startDate) return "Ainda não começou";
+  if (today > period.endDate) return "Encerrado";
+  if (period.startDate === period.endDate) return "Só hoje";
+  if (today === period.startDate) return "Começa hoje";
+  if (today === period.endDate) return "Termina hoje";
+  return "Em uso";
+}

@@ -247,3 +247,57 @@ test("legacy dosage stays readable and can be edited into a single-component rec
   assert.deepEqual(edited.dosage, { components: [{ amount: 0.125, unit: "mg/dose" }] });
   assert.equal(dosageLabel(edited), dosageLabel(medication));
 });
+
+const tablet = { productForm: "Comprimido", intakeAmount: "0,5", intakeUnit: "comprimido", stockMode: "same", stockPerDose: [] };
+
+test("stock follows the physical intake through the first uncovered dose, never strength", () => {
+  const { getMedicationStockEstimate, getMedicationRestockForecast } = loadSource("medication-stock");
+  const medication = parsedMedication(tablet);
+  assert.equal(medication.productForm, "Comprimido");
+  assert.equal(medication.stockPerDose, 0.5);
+  assert.equal(dosageLabel(medication), "500 mg");
+  assert.deepEqual(medication.intake, { amount: 0.5, unit: "comprimido", stockMode: "same" });
+  const at = "2026-10-02T07:00:00-03:00";
+  const record = { kind: "medicamento", unit: "unidade", medication, total: 1, hasEntries: true, stockReferenceAt: at,
+    medicationHistory: [{ effectiveAt: at, medication, unit: "unidade" }] };
+  const now = new Date("2026-10-02T08:00:00-03:00");
+  assert.equal(getMedicationStockEstimate(record, now).remaining, 0.5);
+  assert.equal(getMedicationRestockForecast(record, now).buyDate, "2026-10-03");
+});
+
+test("common intake units require an exact physical match and explicit mapping for exceptions", () => {
+  for (const [intakeUnit, unit] of [["comprimido", "unidade"], ["cápsula", "unidade"], ["mL", "ml"], ["gota", "gotas"]]) {
+    assert.equal(parsedMedication({ ...tablet, intakeUnit, unit, intakeAmount: "2" }).stockPerDose, 2);
+  }
+  for (const fields of [{ intakeUnit: "mg", unit: "mg" }, { intakeUnit: "mL" }, { intakeUnit: "gota", unit: "ml" },
+    { intakeUnit: "unknown" }, { intakeAmount: "0" }, { intakeAmount: "0.0001" }, { stockMode: "other" },
+    { stockPerDose: "1" }, { stockMode: "manual", stockPerDose: "" }]) {
+    assert.ok("error" in parseCatalogForm(medicationForm({ ...tablet, stockPerDose: "0.5", ...fields })), JSON.stringify(fields));
+  }
+  for (const intakeUnit of ["mg", "comprimido"]) {
+    const manual = parsedMedication({ ...tablet, intakeUnit, stockMode: "manual", stockPerDose: "1" });
+    assert.equal(manual.intake.amount, 0.5);
+    assert.equal(manual.stockPerDose, 1);
+  }
+});
+
+test("optional initial adjustment distinguishes absent, zero and validated balances", () => {
+  assert.equal(parseCatalogForm(medicationForm({ initialStock: "0" })).initialStock, 0);
+  assert.equal(parseCatalogForm(medicationForm({ initialStock: "" })).initialStock, undefined);
+  assert.equal(parseCatalogForm(medicationForm({ unit: "ml", initialStock: "0,125" })).initialStock, 0.125);
+  for (const initialStock of ["-1", "1.5", "0.0001", "1000000000", "NaN"]) {
+    assert.ok("error" in parseCatalogForm(medicationForm({ initialStock })));
+  }
+});
+
+test("period signals use inclusive Recife dates, including single-day courses", () => {
+  const { periodStatus } = loadSource("medications");
+  const period = { type: "range", startDate: "2026-11-10", endDate: "2026-11-12" };
+  assert.equal(periodStatus(period, "2026-11-09"), "Ainda não começou");
+  assert.equal(periodStatus(period, "2026-11-10"), "Começa hoje");
+  assert.equal(periodStatus(period, "2026-11-11"), "Em uso");
+  assert.equal(periodStatus(period, "2026-11-12"), "Termina hoje");
+  assert.equal(periodStatus(period, "2026-11-13"), "Encerrado");
+  assert.equal(periodStatus({ ...period, startDate: period.endDate }, period.endDate), "Só hoje");
+  assert.equal(periodStatus({ type: "indefinite" }, "2026-11-10"), "Uso contínuo");
+});

@@ -44,7 +44,9 @@ test("the print plan preserves names, every dose time and all registered instruc
   assert.deepEqual(row.times, ["08:00", "20:00"]);
   assert.equal(row.timingNote, "");
   assert.equal(row.posology, "2 vezes ao dia · Todos os dias");
-  assert.equal(row.amountPerDose, "0,5 un. por tomada");
+  assert.equal(row.amountPerDose, "");
+  const [manual] = medicationPrintRows([item("Manual", { intake: { amount: 2, unit: "mL", stockMode: "manual" } })]);
+  assert.equal(manual.amountPerDose, "2 mL por tomada");
   assert.equal(row.route, "Oral");
   assert.equal(row.instructions, "Após a refeição.\nCom água.");
   assert.equal("period" in row, false);
