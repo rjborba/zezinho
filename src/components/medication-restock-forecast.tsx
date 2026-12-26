@@ -3,7 +3,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { AlertTriangle, CalendarClock } from "lucide-react";
 
-import { getMedicationRestockForecast, type MedicationRestockForecast as Forecast, type MedicationStock } from "@/lib/medication-stock";
+import {
+  getMedicationRestockForecast,
+  type MedicationRestockForecast as Forecast,
+  type MedicationStock,
+} from "@/lib/medication-stock";
 import type { StockUnit } from "@/lib/types";
 import { formatQuantity, unitLabel } from "@/lib/units";
 
@@ -42,8 +46,10 @@ const dateLabel = (date: string) => date.split("-").reverse().join("/");
 export function MedicationRestockStatus({ forecast, unit }: { forecast: Forecast; unit: StockUnit }) {
   if (forecast.status === "unavailable" || forecast.status === "ended") {
     return (
-      <div className="medication-forecast medication-forecast-muted">
-        <p>{forecast.status === "ended" ? "Período de uso encerrado · sem previsão de nova compra." : forecast.message}</p>
+      <div className="mt-2 text-sm text-muted-foreground">
+        <p>
+          {forecast.status === "ended" ? "Período de uso encerrado · sem previsão de nova compra." : forecast.message}
+        </p>
       </div>
     );
   }
@@ -51,8 +57,8 @@ export function MedicationRestockStatus({ forecast, unit }: { forecast: Forecast
   const urgent = forecast.status === "estimated" && forecast.urgent;
   const Icon = urgent ? AlertTriangle : CalendarClock;
   return (
-    <div className={`medication-forecast${urgent ? " medication-forecast-urgent" : ""}`}>
-      <p className="medication-forecast-title">
+    <div data-urgent={urgent} className="mt-2 text-sm text-primary data-[urgent=true]:text-destructive">
+      <p className="flex items-center gap-1 font-semibold">
         <Icon aria-hidden="true" size={16} />
         <strong>
           {forecast.status === "covered"
@@ -65,14 +71,22 @@ export function MedicationRestockStatus({ forecast, unit }: { forecast: Forecast
         </strong>
       </p>
       {forecast.status === "covered" ? (
-        <p>Uso previsto até <time dateTime={forecast.endDate}>{dateLabel(forecast.endDate)}</time>.</p>
+        <p>
+          Uso previsto até <time dateTime={forecast.endDate}>{dateLabel(forecast.endDate)}</time>.
+        </p>
       ) : (
         <p>
-          Comprar até <time dateTime={forecast.buyTime ? `${forecast.buyDate}T${forecast.buyTime}:00-03:00` : forecast.buyDate}>{dateLabel(forecast.buyDate)}{forecast.buyTime ? ` às ${forecast.buyTime}` : ""}</time>.
+          Comprar até{" "}
+          <time dateTime={forecast.buyTime ? `${forecast.buyDate}T${forecast.buyTime}:00-03:00` : forecast.buyDate}>
+            {dateLabel(forecast.buyDate)}
+            {forecast.buyTime ? ` às ${forecast.buyTime}` : ""}
+          </time>
+          .
         </p>
       )}
-      <p className="medication-forecast-basis">
-        Estimativa: {formatQuantity(forecast.quantityPerDose, unit)} {unitLabel(unit)}/dose desde o último saldo de referência.
+      <p className="mt-1 text-xs">
+        Estimativa: {formatQuantity(forecast.quantityPerDose, unit)} {unitLabel(unit)}/dose desde o último saldo de
+        referência.
         {forecast.approximateTimes && " Horários não informados; previsão por dia."}
       </p>
     </div>
@@ -86,6 +100,11 @@ export function MedicationRestockForecast({ item }: { item: MedicationStock }) {
   useEffect(refreshClock, [referenceAt]);
   const now = useSyncExternalStore(subscribeToClock, getClock, getServerClock);
   const forecast = now === null ? null : getMedicationRestockForecast(item, new Date(now));
-  if (now === null) return <div className="medication-forecast medication-forecast-muted"><p>Calculando próxima compra...</p></div>;
+  if (now === null)
+    return (
+      <div className="mt-2 text-sm text-muted-foreground">
+        <p>Calculando próxima compra...</p>
+      </div>
+    );
   return forecast ? <MedicationRestockStatus forecast={forecast} unit={item.unit} /> : null;
 }

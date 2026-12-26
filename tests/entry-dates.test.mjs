@@ -21,7 +21,7 @@ function sourceLoader(overrides = {}, globals = {}) {
       if (specifier in overrides) return overrides[specifier];
     if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
       if (specifier.startsWith("@/")) return load(`${specifier.slice(2)}.${specifier.startsWith("@/components/") ? "tsx" : "ts"}`);
-      assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core"].includes(specifier), specifier);
+      assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core", "clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier), specifier);
       return require(specifier);
     }, result, result.exports, globals.Date ?? Date, globals.document, globals.setTimeout ?? setTimeout, globals.clearTimeout ?? clearTimeout);
     modules.set(path, result.exports);

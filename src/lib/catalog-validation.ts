@@ -135,6 +135,7 @@ export function parseCatalogForm(formData: FormData, { preserveMissingStock = fa
     return { error: "Confirme a troca de forma e a manutenção da tomada e do estoque." };
   }
   const productForm = unchanged ? rawForm : rawForm.trim();
+  if (rawForm && !productForm) return { error: "Informe a forma personalizada." };
   if (!unchanged && productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
   const medication: MedicationDetails = { otherNames, posology, administrationRoute, customRoute, period, dosage: { components } };
   if (productForm) medication.productForm = productForm;

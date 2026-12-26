@@ -1,3 +1,4 @@
+import { errorNotice } from "@/lib/ui-styles";
 import { Suspense } from "react";
 
 import { MedicationCalendar } from "@/components/medication-calendar";
@@ -7,7 +8,13 @@ import { getInventory } from "@/lib/inventory";
 
 export function CalendarSchedule() {
   return (
-    <Suspense fallback={<div className="calendar-loading" role="status">Carregando agenda...</div>}>
+    <Suspense
+      fallback={
+        <div className="grid h-full place-items-center text-muted-foreground" role="status">
+          Carregando agenda...
+        </div>
+      }
+    >
       <CalendarData />
     </Suspense>
   );
@@ -22,7 +29,7 @@ async function CalendarData() {
       <ScheduledEntryRefresh at={nextScheduledEntryAt} />
       {!configured && <SetupNotice />}
       {error ? (
-        <div className="notice notice-error" role="alert">
+        <div className={errorNotice} role="alert">
           Não foi possível carregar os medicamentos. Atualize a página para tentar novamente.
         </div>
       ) : (

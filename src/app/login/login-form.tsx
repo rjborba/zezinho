@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Feedback } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/field";
 import { useActionState } from "react";
 
 import { loginAction } from "@/app/login/actions";
@@ -9,15 +13,19 @@ export function LoginForm() {
   const [state, formAction, pending] = useActionState(loginAction, initialActionState);
 
   return (
-    <form action={formAction} className="stack-form">
-      <label className="field-group">
+    <form action={formAction} className="grid min-w-0 gap-4">
+      <Label className="grid min-w-0 gap-2">
         Senha de acesso
-        <input type="password" name="password" autoComplete="current-password" required maxLength={512} />
-      </label>
-      {state.status === "error" && <p className="form-message error" role="alert">{state.message}</p>}
-      <button type="submit" className="button button-primary" disabled={pending}>
+        <Input type="password" name="password" autoComplete="current-password" required maxLength={512} />
+      </Label>
+      {state.status === "error" && (
+        <Feedback status="error" role="alert">
+          {state.message}
+        </Feedback>
+      )}
+      <Button type="submit" variant="default" disabled={pending}>
         {pending ? "Entrando…" : "Entrar"}
-      </button>
+      </Button>
     </form>
   );
 }

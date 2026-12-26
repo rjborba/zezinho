@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Feedback } from "@/components/ui/feedback";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus, SlidersHorizontal } from "lucide-react";
@@ -17,31 +19,99 @@ export function EntryCreateDialog({ items, disabled }: { items: InventoryItem[];
   const availableItems = items.filter((item) => item.kind === kind && !item.archivedAt);
 
   return (
-    <div className="creation-control">
-      <div className="stock-movement-actions">
-        <button className="button button-primary" type="button" disabled={disabled} onClick={() => { setEntryType("purchase"); setKind(null); setMessage(""); setOpen(true); }}>
+    <div className="contents">
+      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto max-sm:[&>button]:px-1">
+        <Button
+          variant="default"
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            setEntryType("purchase");
+            setKind(null);
+            setMessage("");
+            setOpen(true);
+          }}
+        >
           <Plus aria-hidden="true" size={20} /> Nova entrada
-        </button>
-        <button className="button button-secondary" type="button" disabled={disabled} onClick={() => { setEntryType("adjustment"); setKind(null); setMessage(""); setOpen(true); }}>
+        </Button>
+        <Button
+          variant="secondary"
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            setEntryType("adjustment");
+            setKind(null);
+            setMessage("");
+            setOpen(true);
+          }}
+        >
           <SlidersHorizontal aria-hidden="true" size={18} /> Ajustar estoque
-        </button>
+        </Button>
       </div>
-      {message && <p className="form-message success creation-message" role="status"><Check aria-hidden="true" size={18} />{message}</p>}
+      {message && (
+        <Feedback status="success" className="basis-full" role="status">
+          <Check aria-hidden="true" size={18} />
+          {message}
+        </Feedback>
+      )}
       {open && (
-        <Modal title={entryType === "adjustment" ? "Ajustar estoque" : kind === "medicamento" ? "Entrada de medicamento" : kind === "item" ? "Entrada de item" : "Nova entrada"} busy={busy} onClose={() => setOpen(false)}>
+        <Modal
+          title={
+            entryType === "adjustment"
+              ? "Ajustar estoque"
+              : kind === "medicamento"
+                ? "Entrada de medicamento"
+                : kind === "item"
+                  ? "Entrada de item"
+                  : "Nova entrada"
+          }
+          busy={busy}
+          onClose={() => setOpen(false)}
+        >
           {kind ? (
             <>
-              <button className="modal-back" type="button" disabled={busy} onClick={() => setKind(null)}><ArrowLeft aria-hidden="true" size={18} /> Alterar tipo</button>
+              <Button
+                variant="ghost"
+                className="min-h-11 px-1 text-muted-foreground"
+                type="button"
+                disabled={busy}
+                onClick={() => setKind(null)}
+              >
+                <ArrowLeft aria-hidden="true" size={18} /> Alterar tipo
+              </Button>
               {availableItems.length ? (
-                <EntryForm key={`${kind}-${entryType}`} kind={kind} entryType={entryType} items={availableItems} disabled={disabled} onCancel={() => setOpen(false)} onPendingChange={setBusy} onSuccess={(result) => { setMessage(result); setOpen(false); }} />
+                <EntryForm
+                  key={`${kind}-${entryType}`}
+                  kind={kind}
+                  entryType={entryType}
+                  items={availableItems}
+                  disabled={disabled}
+                  onCancel={() => setOpen(false)}
+                  onPendingChange={setBusy}
+                  onSuccess={(result) => {
+                    setMessage(result);
+                    setOpen(false);
+                  }}
+                />
               ) : (
-                <div className="no-items-card">
-                  <p>{kind === "medicamento" ? "Cadastre ou desarquive um medicamento antes de registrar uma entrada." : "Cadastre ou desarquive um item antes de registrar uma entrada."}</p>
-                  <Link href={kind === "medicamento" ? "/medicamentos#novo-medicamento" : "/itens#novo-item"} onClick={() => setOpen(false)}>Ir para o cadastro <ArrowRight aria-hidden="true" size={18} /></Link>
+                <div className="grid gap-4 rounded-2xl bg-secondary p-4 text-sm [&>a]:flex [&>a]:items-center [&>a]:gap-2 [&>a]:font-bold [&>a]:text-primary">
+                  <p>
+                    {kind === "medicamento"
+                      ? "Cadastre ou desarquive um medicamento antes de registrar uma entrada."
+                      : "Cadastre ou desarquive um item antes de registrar uma entrada."}
+                  </p>
+                  <Link
+                    href={kind === "medicamento" ? "/medicamentos#novo-medicamento" : "/itens#novo-item"}
+                    onClick={() => setOpen(false)}
+                  >
+                    Ir para o cadastro <ArrowRight aria-hidden="true" size={18} />
+                  </Link>
                 </div>
               )}
             </>
-          ) : <RecordTypeChoice onSelect={setKind} />}
+          ) : (
+            <RecordTypeChoice onSelect={setKind} />
+          )}
         </Modal>
       )}
     </div>

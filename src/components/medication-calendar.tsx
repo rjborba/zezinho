@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Pill } from "lucide-react";
 
@@ -8,8 +11,15 @@ import { MedicationDetailsDialog } from "@/components/medication-details-dialog"
 import type { EditableItem } from "@/components/item-row";
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import {
-  addCalendarDays, calendarDateLabel, calendarDates, calendarDurationLabel, calendarGroupTiming, calendarNow,
-  getMedicationCalendar, getNextMedicationGroup, isCalendarDate,
+  addCalendarDays,
+  calendarDateLabel,
+  calendarDates,
+  calendarDurationLabel,
+  calendarGroupTiming,
+  calendarNow,
+  getMedicationCalendar,
+  getNextMedicationGroup,
+  isCalendarDate,
   type CalendarView,
 } from "@/lib/medication-calendar";
 import { dosageLabel, intakeLabel, routeLabel } from "@/lib/medications";
@@ -18,7 +28,8 @@ import { useCurrentTime } from "@/lib/use-current-time";
 
 const MIN_DATE = "0001-01-08";
 const MAX_DATE = "9999-12-24";
-const fullDate = (date: string) => calendarDateLabel(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const fullDate = (date: string) =>
+  calendarDateLabel(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 type CalendarSelection = {
   itemId: string;
   date: string;
@@ -26,7 +37,25 @@ type CalendarSelection = {
   reason?: string;
 };
 
-function CalendarMedicationCard({ name, medication, requiresSpecialControl, timeLabel, color, onSelect }: {
+const timeHeading =
+  "mb-2.5 flex flex-wrap items-center gap-2 [&_h3]:flex [&_h3]:items-center [&_h3]:gap-1.5 [&_h3]:font-bold [&_h3]:text-secondary-foreground [&_h3]:tabular-nums [&>span]:text-xs [&>span]:text-muted-foreground";
+const viewButton =
+  "min-h-11 min-w-11 rounded-xl px-2 text-sm font-semibold text-muted-foreground aria-pressed:bg-primary aria-pressed:text-white sm:px-3";
+const eventColors = [
+  "border-[#c8ddcf] border-l-[#40825b] bg-[#e4f0e8] text-[#215338]",
+  "border-[#c9d9e8] border-l-[#527fa4] bg-[#e8f0f8] text-[#2b5579]",
+  "border-[#e5d5b7] border-l-[#b58940] bg-[#f8f0de] text-[#77591f]",
+  "border-[#dacfea] border-l-[#8c6daf] bg-[#f0eaf7] text-[#664586]",
+];
+
+function CalendarMedicationCard({
+  name,
+  medication,
+  requiresSpecialControl,
+  timeLabel,
+  color,
+  onSelect,
+}: {
   name: string;
   medication: MedicationDetails | null;
   requiresSpecialControl: boolean;
@@ -39,21 +68,39 @@ function CalendarMedicationCard({ name, medication, requiresSpecialControl, time
   const administrationRoute = medication ? routeLabel(medication).trim() : "";
 
   return (
-    <button type="button" className={`calendar-event ${color === undefined ? "calendar-event-unscheduled" : `calendar-event-color-${color}`}`} aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dosage, intake, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`} onClick={onSelect}>
-      <span className="calendar-event-content">
-        <span className="calendar-event-name">
+    <button
+      type="button"
+      className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-l-[3px] p-3 text-left text-sm leading-normal wrap-anywhere hover:brightness-95 group-data-[calendar-state=past]/time:border-[#d8ded8] group-data-[calendar-state=past]/time:border-l-[#a3ada5] group-data-[calendar-state=past]/time:bg-[#f2f4f1] group-data-[calendar-state=past]/time:text-[#59655c] [&>svg]:shrink-0 [&>svg]:opacity-65 ${color === undefined ? "border-dashed border-input bg-card text-muted-foreground" : eventColors[color]}`}
+      aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dosage, intake, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`}
+      onClick={onSelect}
+    >
+      <span className="grid min-w-0 flex-1 gap-2 sm:group-data-[view=day]/view:flex sm:group-data-[view=day]/view:flex-wrap sm:group-data-[view=day]/view:items-center [&>span]:max-w-full">
+        <span className="grid min-w-0 flex-[1_1_240px] gap-1">
           <strong>{name}</strong>
-          {!!medication?.otherNames?.length && <span className="calendar-event-commercial-names">{medication.otherNames.join(" · ")}</span>}
+          {!!medication?.otherNames?.length && (
+            <span className="text-[0.82rem] font-semibold">{medication.otherNames.join(" · ")}</span>
+          )}
           {(administrationRoute || requiresSpecialControl) && (
-            <span className="calendar-event-badges">
-              {administrationRoute && <span className="calendar-route-badge">{administrationRoute}</span>}
+            <span data-slot="event-badges" className="flex flex-wrap items-center gap-1.5">
+              {administrationRoute && (
+                <Badge
+                  variant="outline"
+                  className="max-w-full rounded-md border-black/25 bg-white/60 text-[0.68rem] font-semibold whitespace-normal"
+                  data-badge="route"
+                >
+                  {administrationRoute}
+                </Badge>
+              )}
               <SpecialControlBadge required={requiresSpecialControl} />
             </span>
           )}
         </span>
         <span className="grid gap-0.5 text-sm tabular-nums">
           {intake && <strong>{intake}</strong>}
-          <span>{medication?.productForm ? medication.productForm + " · " : ""}{dosage}</span>
+          <span>
+            {medication?.productForm ? medication.productForm + " · " : ""}
+            {dosage}
+          </span>
         </span>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
@@ -64,7 +111,9 @@ function CalendarMedicationCard({ name, medication, requiresSpecialControl, time
 export function MedicationCalendar({ items, disabled = false }: { items: EditableItem[]; disabled?: boolean }) {
   const now = useCurrentTime();
   return now === null ? (
-    <div className="calendar-loading" role="status">Carregando agenda...</div>
+    <div className="grid h-full place-items-center text-muted-foreground" role="status">
+      Carregando agenda...
+    </div>
   ) : (
     <CalendarContent items={items} now={now} disabled={disabled} />
   );
@@ -83,10 +132,15 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
   const events = days.flatMap((day) => day.events);
   const nextGroup = getNextMedicationGroup(items, today);
   const showNextSummary = dates.includes(today.date);
-  const nextDayLabel = !nextGroup || nextGroup.date === today.date ? ""
-    : nextGroup.date === addCalendarDays(today.date, 1) ? "amanhã "
-      : `${calendarDateLabel(nextGroup.date, { day: "numeric", month: "short", year: nextGroup.date.slice(0, 4) !== today.date.slice(0, 4) ? "numeric" : undefined })} `;
-  const nextLabel = nextGroup ? `${nextGroup.minutesUntil === 0 ? "Agora" : "Próximo"}: ${nextDayLabel}${nextGroup.time}${nextGroup.minutesUntil > 0 ? ` · em ${calendarDurationLabel(nextGroup.minutesUntil)}` : ""}` : "Sem próximos horários";
+  const nextDayLabel =
+    !nextGroup || nextGroup.date === today.date
+      ? ""
+      : nextGroup.date === addCalendarDays(today.date, 1)
+        ? "amanhã "
+        : `${calendarDateLabel(nextGroup.date, { day: "numeric", month: "short", year: nextGroup.date.slice(0, 4) !== today.date.slice(0, 4) ? "numeric" : undefined })} `;
+  const nextLabel = nextGroup
+    ? `${nextGroup.minutesUntil === 0 ? "Agora" : "Próximo"}: ${nextDayLabel}${nextGroup.time}${nextGroup.minutesUntil > 0 ? ` · em ${calendarDurationLabel(nextGroup.minutesUntil)}` : ""}`
+    : "Sem próximos horários";
   const nextMedicationCount = new Set(nextGroup?.events.map((event) => event.itemId)).size;
   const gridStyle = {
     "--calendar-days": days.length,
@@ -102,11 +156,22 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
     lastScroll.current = scrollKey;
     const column = viewport.querySelector<HTMLElement>('[data-calendar-focus-day="true"]');
     const timeGroups = column?.querySelectorAll<HTMLElement>("[data-calendar-state]");
-    const target = column?.querySelector<HTMLElement>('[data-calendar-next="true"], [data-calendar-state="now"]')
-      ?? (column?.classList.contains("calendar-day-today") ? timeGroups?.[timeGroups.length - 1] : null);
-    const stickyHeaderHeight = viewport.querySelector<HTMLElement>(".calendar-grid-header")?.getBoundingClientRect().height ?? 0;
+    const target =
+      column?.querySelector<HTMLElement>('[data-calendar-next="true"], [data-calendar-state="now"]') ??
+      (column?.dataset.today === "true" ? timeGroups?.[timeGroups.length - 1] : null);
+    const stickyHeaderHeight =
+      viewport.querySelector<HTMLElement>("[data-calendar-header]")?.getBoundingClientRect().height ?? 0;
     viewport.scrollTo({
-      top: target ? Math.max(0, target.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop - stickyHeaderHeight - 12) : 0,
+      top: target
+        ? Math.max(
+            0,
+            target.getBoundingClientRect().top -
+              viewport.getBoundingClientRect().top +
+              viewport.scrollTop -
+              stickyHeaderHeight -
+              12,
+          )
+        : 0,
       left: column?.offsetLeft ?? 0,
       behavior: "instant",
     });
@@ -116,84 +181,227 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
     const next = addCalendarDays(date, direction * (view === "week" ? 7 : 1));
     if (isCalendarDate(next) && next >= MIN_DATE && next <= MAX_DATE) setSelectedDate(next);
   };
-  const rangeLabel = view === "day"
-    ? calendarDateLabel(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
-    : `${calendarDateLabel(dates[0], { day: "numeric", month: "short", year: dates[0].slice(0, 4) !== dates[6].slice(0, 4) ? "numeric" : undefined })} – ${calendarDateLabel(dates[6], { day: "numeric", month: "short", year: "numeric" })}`;
+  const rangeLabel =
+    view === "day"
+      ? calendarDateLabel(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+      : `${calendarDateLabel(dates[0], { day: "numeric", month: "short", year: dates[0].slice(0, 4) !== dates[6].slice(0, 4) ? "numeric" : undefined })} – ${calendarDateLabel(dates[6], { day: "numeric", month: "short", year: "numeric" })}`;
 
   return (
     <>
-      <section className="medication-calendar" aria-label="Agenda de medicamentos">
-        <header className="calendar-header">
-          <div className="calendar-range">
+      <section
+        className="flex min-h-[480px] min-w-0 flex-[1_0_100%] flex-col overflow-hidden bg-card [&_button:focus-visible]:-outline-offset-3"
+        aria-label="Agenda de medicamentos"
+      >
+        <header className="grid items-center gap-2 px-3 py-2 min-[800px]:grid-cols-[minmax(0,1fr)_auto] min-[800px]:pr-16">
+          <div className="min-w-0 max-[800px]:pr-11 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:tracking-tight">
             <h2 aria-live="polite">
-              <label className="calendar-date-picker calendar-range-picker">
+              <label className="relative inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg focus-within:ring-2 focus-within:ring-ring [&>svg]:shrink-0">
                 <span>{rangeLabel}</span>
                 <CalendarDays size={16} aria-hidden="true" />
                 <span className="sr-only">Escolher data</span>
-                <input type="date" aria-label="Escolher data" min={MIN_DATE} max={MAX_DATE} value={date} onChange={(event) => {
-                  const value = event.target.value;
-                  if (isCalendarDate(value) && value >= MIN_DATE && value <= MAX_DATE) setSelectedDate(value);
-                }} />
+                <input
+                  className="absolute inset-0 size-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:size-full"
+                  type="date"
+                  aria-label="Escolher data"
+                  min={MIN_DATE}
+                  max={MAX_DATE}
+                  value={date}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (isCalendarDate(value) && value >= MIN_DATE && value <= MAX_DATE) setSelectedDate(value);
+                  }}
+                />
               </label>
             </h2>
-            <p className={showNextSummary ? "calendar-range-meta-live" : undefined}>
-              {showNextSummary ? nextGroup ? (
-                <button type="button" className="calendar-next-summary" aria-label={`${nextLabel} · ${nextMedicationCount} ${nextMedicationCount === 1 ? "medicamento" : "medicamentos"}. Ver horário`} onClick={() => { setSelectedDate(nextGroup.date === today.date ? null : nextGroup.date); setFocusRequest((value) => value + 1); }}>
-                  <span>{nextLabel}</span><span className="calendar-next-count">· {nextMedicationCount} {nextMedicationCount === 1 ? "medicamento" : "medicamentos"}</span>
-                </button>
-              ) : <span>{nextLabel}</span> : <span>{events.length} {events.length === 1 ? "dose prevista" : "doses previstas"}</span>}
-              <span className="calendar-clock"><span aria-hidden="true" /> Agora, {today.time} <small>Recife</small></span>
+            <p
+              data-live={showNextSummary}
+              className="group/meta flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              {showNextSummary ? (
+                nextGroup ? (
+                  <button
+                    type="button"
+                    className="flex flex-wrap items-center gap-1 text-left font-semibold text-primary"
+                    aria-label={`${nextLabel} · ${nextMedicationCount} ${nextMedicationCount === 1 ? "medicamento" : "medicamentos"}. Ver horário`}
+                    onClick={() => {
+                      setSelectedDate(nextGroup.date === today.date ? null : nextGroup.date);
+                      setFocusRequest((value) => value + 1);
+                    }}
+                  >
+                    <span>{nextLabel}</span>
+                    <span className="hidden sm:inline">
+                      · {nextMedicationCount} {nextMedicationCount === 1 ? "medicamento" : "medicamentos"}
+                    </span>
+                  </button>
+                ) : (
+                  <span>{nextLabel}</span>
+                )
+              ) : (
+                <span>
+                  {events.length} {events.length === 1 ? "dose prevista" : "doses previstas"}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 tabular-nums max-sm:group-data-[live=true]/meta:hidden [&>span]:size-2 [&>span]:rounded-full [&>span]:bg-primary">
+                <span aria-hidden="true" /> Agora, {today.time} <small>Recife</small>
+              </span>
             </p>
           </div>
-          <div className="calendar-toolbar">
-            <div className="calendar-view-switch" role="group" aria-label="Visualização da agenda">
-              <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>Dia</button>
-              <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>Semana</button>
+          <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-3">
+            <div className="flex gap-0.5 rounded-xl bg-canvas p-0.5" role="group" aria-label="Visualização da agenda">
+              <button className={viewButton} type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>
+                Dia
+              </button>
+              <button
+                className={viewButton}
+                type="button"
+                aria-pressed={view === "week"}
+                onClick={() => setView("week")}
+              >
+                Semana
+              </button>
             </div>
-            <div className="calendar-date-controls">
-              <button type="button" className="calendar-arrow" aria-label={view === "day" ? "Dia anterior" : "Semana anterior"} disabled={addCalendarDays(date, view === "week" ? -7 : -1) < MIN_DATE} onClick={() => moveDate(-1)}><ChevronLeft size={20} aria-hidden="true" /></button>
-              <button type="button" className="calendar-today-button" onClick={() => { setSelectedDate(null); setFocusRequest((value) => value + 1); }}>Hoje</button>
-              <button type="button" className="calendar-arrow" aria-label={view === "day" ? "Próximo dia" : "Próxima semana"} disabled={addCalendarDays(date, view === "week" ? 7 : 1) > MAX_DATE} onClick={() => moveDate(1)}><ChevronRight size={20} aria-hidden="true" /></button>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={view === "day" ? "Dia anterior" : "Semana anterior"}
+                disabled={addCalendarDays(date, view === "week" ? -7 : -1) < MIN_DATE}
+                onClick={() => moveDate(-1)}
+              >
+                <ChevronLeft size={20} aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 px-3"
+                onClick={() => {
+                  setSelectedDate(null);
+                  setFocusRequest((value) => value + 1);
+                }}
+              >
+                Hoje
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={view === "day" ? "Próximo dia" : "Próxima semana"}
+                disabled={addCalendarDays(date, view === "week" ? 7 : 1) > MAX_DATE}
+                onClick={() => moveDate(1)}
+              >
+                <ChevronRight size={20} aria-hidden="true" />
+              </Button>
             </div>
           </div>
         </header>
 
         {!events.length && !unscheduled.length && (
-          <div className="calendar-empty" role="status">
+          <div
+            className="flex flex-wrap items-center gap-3 bg-secondary p-4 text-sm text-secondary-foreground [&_p]:flex-1 [&_span]:block [&>a]:font-semibold"
+            role="status"
+          >
             <Pill size={20} aria-hidden="true" />
-            <p><strong>{items.length ? "Nenhuma dose com horário neste período." : "Sua agenda começa com um medicamento."}</strong><span>{items.length ? "Confira outra data ou os horários no cadastro." : "Cadastre os dias e horários para ver as doses aqui."}</span></p>
+            <p>
+              <strong>
+                {items.length ? "Nenhuma dose com horário neste período." : "Sua agenda começa com um medicamento."}
+              </strong>
+              <span>
+                {items.length
+                  ? "Confira outra data ou os horários no cadastro."
+                  : "Cadastre os dias e horários para ver as doses aqui."}
+              </span>
+            </p>
             <Link href="/medicamentos">Ver cadastro</Link>
           </div>
         )}
 
-        <div className={`calendar-scroll calendar-scroll-${view}`} ref={scrollRef} tabIndex={0} role="region" aria-label={`Doses agrupadas por horário e medicamentos com horário não definido, ${view === "day" ? "neste dia" : "nesta semana"}. Horários de Recife. Role para ver todos os horários${view === "week" ? " e dias" : ""}.`} style={gridStyle}>
-          <div className="calendar-grid">
-            <div className="calendar-grid-header">
+        <div
+          data-view={view}
+          className="group/view relative min-h-0 flex-1 scroll-pt-14 overflow-auto overscroll-contain border-y border-border data-[view=day]:scroll-pt-3"
+          ref={scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label={`Doses agrupadas por horário e medicamentos com horário não definido, ${view === "day" ? "neste dia" : "nesta semana"}. Horários de Recife. Role para ver todos os horários${view === "week" ? " e dias" : ""}.`}
+          style={gridStyle}
+        >
+          <div className="min-w-[calc(var(--calendar-days)*var(--calendar-column-width))]">
+            <div
+              data-calendar-header
+              className="sticky top-0 z-5 grid h-11 grid-cols-[repeat(var(--calendar-days),minmax(0,1fr))] border-b border-border bg-card group-data-[view=day]/view:hidden"
+            >
               {days.map((day) => (
-                <button type="button" key={day.date} className={`calendar-day-heading${day.date === today.date ? " is-today" : ""}`} aria-current={day.date === today.date ? "date" : undefined} aria-label={`Ver ${fullDate(day.date)}`} onClick={() => { setSelectedDate(day.date === today.date ? null : day.date); setView("day"); }}>
+                <button
+                  type="button"
+                  key={day.date}
+                  className="flex items-center justify-center gap-2 border-r border-border last:border-0 aria-[current=date]:bg-secondary aria-[current=date]:text-secondary-foreground [&>small]:text-xs [&>small]:font-bold [&>span]:text-xs [&>span]:uppercase"
+                  aria-current={day.date === today.date ? "date" : undefined}
+                  aria-label={`Ver ${fullDate(day.date)}`}
+                  onClick={() => {
+                    setSelectedDate(day.date === today.date ? null : day.date);
+                    setView("day");
+                  }}
+                >
                   <span>{calendarDateLabel(day.date, { weekday: "short" })}</span>
                   <strong>{Number(day.date.slice(8))}</strong>
                   {day.date === today.date && <small>Hoje</small>}
                 </button>
               ))}
             </div>
-            <div className="calendar-grid-body">
+            <div className="relative grid grid-cols-[repeat(var(--calendar-days),minmax(0,1fr))]">
               {days.map((day) => (
-                <section key={day.date} aria-label={fullDate(day.date)} data-calendar-focus-day={day.date === date || undefined} className={`calendar-day${day.date === today.date ? " calendar-day-today" : ""}`}>
-                  {!day.groups.length && !day.unscheduled.length && <p className="calendar-day-empty">Nenhuma dose neste dia.</p>}
+                <section
+                  key={day.date}
+                  aria-label={fullDate(day.date)}
+                  data-calendar-focus-day={day.date === date || undefined}
+                  data-today={day.date === today.date}
+                  className="min-w-0 space-y-6 border-r border-border p-3 last:border-0 data-[today=true]:bg-[#f4f9f3] sm:p-4"
+                >
+                  {!day.groups.length && !day.unscheduled.length && (
+                    <p className="my-3 text-sm text-muted-foreground">Nenhuma dose neste dia.</p>
+                  )}
                   {day.groups.map((group) => {
                     const timing = calendarGroupTiming(day.date, group.minute, today, nextGroup);
                     return (
-                      <section key={group.time} className={`calendar-time-group calendar-time-group-${timing.state}`} data-calendar-state={timing.state} data-calendar-next={(day.date === nextGroup?.date && group.time === nextGroup?.time) || undefined} aria-labelledby={`dose-time-${day.date}-${group.minute}`}>
-                        <div className="calendar-time-group-heading">
-                          <h3 id={`dose-time-${day.date}-${group.minute}`}><Clock3 size={16} aria-hidden="true" /><time dateTime={`${day.date}T${group.time}:00-03:00`}>{group.time}</time></h3>
-                          <span>{group.events.length} {group.events.length === 1 ? "dose" : "doses"}</span>
-                          <small className={`calendar-time-status calendar-time-status-${timing.state}`}>{timing.label}</small>
+                      <section
+                        key={group.time}
+                        className={cn(
+                          "group/time",
+                          (timing.state === "now" || timing.state === "next") && "-mx-1 rounded-2xl border-2 p-3",
+                          timing.state === "now" && "border-[#b58017] bg-[#fff8e6]",
+                          timing.state === "next" && "border-[#40825b] bg-[#f0f8f1]",
+                        )}
+                        data-calendar-state={timing.state}
+                        data-calendar-next={
+                          (day.date === nextGroup?.date && group.time === nextGroup?.time) || undefined
+                        }
+                        aria-labelledby={`dose-time-${day.date}-${group.minute}`}
+                      >
+                        <div className={timeHeading}>
+                          <h3 id={`dose-time-${day.date}-${group.minute}`}>
+                            <Clock3 size={16} aria-hidden="true" />
+                            <time dateTime={`${day.date}T${group.time}:00-03:00`}>{group.time}</time>
+                          </h3>
+                          <span>
+                            {group.events.length} {group.events.length === 1 ? "dose" : "doses"}
+                          </span>
+                          <small className="rounded-md bg-[#edf0eb] px-2 py-1 text-[0.68rem] font-bold text-[#536057] group-data-[calendar-state=now]/time:bg-[#8a5a00] group-data-[calendar-state=now]/time:text-white group-data-[calendar-state=next]/time:bg-primary group-data-[calendar-state=next]/time:text-white">
+                            {timing.label}
+                          </small>
                         </div>
-                        <ul className="calendar-dose-list">
+                        <ul className="grid gap-2">
                           {group.events.map((event) => (
                             <li key={event.id}>
-                              <CalendarMedicationCard name={event.name} medication={event.medication} requiresSpecialControl={event.requiresSpecialControl} timeLabel={event.time} color={event.color} onSelect={() => setSelectedEvent({ itemId: event.itemId, date: event.date, time: event.time })} />
+                              <CalendarMedicationCard
+                                name={event.name}
+                                medication={event.medication}
+                                requiresSpecialControl={event.requiresSpecialControl}
+                                timeLabel={event.time}
+                                color={event.color}
+                                onSelect={() =>
+                                  setSelectedEvent({ itemId: event.itemId, date: event.date, time: event.time })
+                                }
+                              />
                             </li>
                           ))}
                         </ul>
@@ -201,15 +409,26 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                     );
                   })}
                   {day.unscheduled.length > 0 && (
-                    <section className="calendar-time-group" aria-labelledby={`dose-time-${day.date}-unscheduled`}>
-                      <div className="calendar-time-group-heading">
-                        <h3 id={`dose-time-${day.date}-unscheduled`}><Clock3 size={16} aria-hidden="true" />Horário não definido</h3>
-                        <span>{day.unscheduled.length} {day.unscheduled.length === 1 ? "medicamento" : "medicamentos"}</span>
+                    <section aria-labelledby={`dose-time-${day.date}-unscheduled`}>
+                      <div className={timeHeading}>
+                        <h3 id={`dose-time-${day.date}-unscheduled`}>
+                          <Clock3 size={16} aria-hidden="true" />
+                          Horário não definido
+                        </h3>
+                        <span>
+                          {day.unscheduled.length} {day.unscheduled.length === 1 ? "medicamento" : "medicamentos"}
+                        </span>
                       </div>
-                      <ul className="calendar-dose-list">
+                      <ul className="grid gap-2">
                         {day.unscheduled.map(({ item, reason }) => (
                           <li key={item.id}>
-                            <CalendarMedicationCard name={item.name} medication={item.medication} requiresSpecialControl={item.requiresSpecialControl} timeLabel="Horário não definido" onSelect={() => setSelectedEvent({ itemId: item.id, date: day.date, time: null, reason })} />
+                            <CalendarMedicationCard
+                              name={item.name}
+                              medication={item.medication}
+                              requiresSpecialControl={item.requiresSpecialControl}
+                              timeLabel="Horário não definido"
+                              onSelect={() => setSelectedEvent({ itemId: item.id, date: day.date, time: null, reason })}
+                            />
                           </li>
                         ))}
                       </ul>
@@ -223,7 +442,12 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
       </section>
 
       {selectedEvent && selectedItem && (
-        <MedicationDetailsDialog item={selectedItem} disabled={disabled} doseContext={selectedEvent} onClose={() => setSelectedEvent(null)} />
+        <MedicationDetailsDialog
+          item={selectedItem}
+          disabled={disabled}
+          doseContext={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+        />
       )}
     </>
   );

@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input, NativeSelect } from "@/components/ui/input";
+import { Field, Label, FieldDescription } from "@/components/ui/field";
 import { useId, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { dosageComponents, DOSAGE_UNITS, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
@@ -35,19 +38,23 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
   }
 
   return (
-    <fieldset className="field-group dosage-fields">
-      <legend>Concentração do produto</legend>
-      <p className="field-hint">Use o valor do rótulo para cada princípio ativo.</p>
+    <fieldset className="grid min-w-0 gap-3">
+      <legend className="mb-1 text-sm font-semibold">Concentração do produto</legend>
+      <FieldDescription>Use o valor do rótulo para cada princípio ativo.</FieldDescription>
       {components.map((component, index) => {
         const componentId = `${id}-component-${component.id}`;
         return (
-          <fieldset className={multiple ? "field-group dosage-component" : "field-group"} key={component.id}>
-            {multiple && <legend>Componente {index + 1}</legend>}
-            <div className="field-group">
-              <label htmlFor={`${componentId}-ingredient`}>
-                Princípio ativo {!multiple && <span className="optional-label">(se diferente do nome)</span>}
-              </label>
-              <input
+          <fieldset
+            className={multiple ? "grid min-w-0 gap-3 rounded-xl border border-border p-3" : "grid min-w-0 gap-3"}
+            key={component.id}
+          >
+            {multiple && <legend className="mb-1 text-sm font-semibold">Componente {index + 1}</legend>}
+            <Field>
+              <Label htmlFor={`${componentId}-ingredient`}>
+                Princípio ativo{" "}
+                {!multiple && <span className="text-xs font-normal text-muted-foreground">(se diferente do nome)</span>}
+              </Label>
+              <Input
                 id={`${componentId}-ingredient`}
                 name="dosageIngredient"
                 value={component.ingredient}
@@ -57,11 +64,11 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
                 autoFocus={component.focusOnMount}
                 placeholder="Nome do componente"
               />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="field-group">
-                <label htmlFor={`${componentId}-amount`}>Concentração</label>
-                <input
+              <Field>
+                <Label htmlFor={`${componentId}-amount`}>Concentração</Label>
+                <Input
                   id={`${componentId}-amount`}
                   name="dosageAmount"
                   type="number"
@@ -73,30 +80,32 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
                   onChange={(event) => updateComponent(component.id, "amount", event.target.value)}
                   required
                 />
-              </div>
-              <div className="field-group">
-                <label htmlFor={`${componentId}-unit`}>Unidade</label>
-                <select
+              </Field>
+              <Field>
+                <Label htmlFor={`${componentId}-unit`}>Unidade</Label>
+                <NativeSelect
                   id={`${componentId}-unit`}
                   name="dosageUnit"
                   required
                   value={component.unit}
                   onChange={(event) => updateComponent(component.id, "unit", event.target.value)}
                 >
-                  <option value="" disabled>Selecione</option>
+                  <option value="" disabled>
+                    Selecione
+                  </option>
                   {DOSAGE_UNITS.map((unit) => (
                     <option key={unit} value={unit}>
                       {unit}
                     </option>
                   ))}
                   <option value="outra">Outra</option>
-                </select>
-              </div>
+                </NativeSelect>
+              </Field>
             </div>
             {component.unit === "outra" ? (
-              <div className="field-group">
-                <label htmlFor={`${componentId}-custom-unit`}>Outra unidade</label>
-                <input
+              <Field>
+                <Label htmlFor={`${componentId}-custom-unit`}>Outra unidade</Label>
+                <Input
                   id={`${componentId}-custom-unit`}
                   name="customDosageUnit"
                   value={component.customUnit}
@@ -104,13 +113,13 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
                   maxLength={32}
                   required
                 />
-              </div>
+              </Field>
             ) : (
               <input type="hidden" name="customDosageUnit" value="" />
             )}
             {multiple && (
-              <button
-                className="button button-secondary dosage-remove"
+              <Button
+                variant="secondary"
                 type="button"
                 aria-label={`Remover componente ${index + 1}`}
                 onClick={() => {
@@ -119,14 +128,14 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
                 }}
               >
                 <Trash2 aria-hidden="true" size={16} /> Remover componente
-              </button>
+              </Button>
             )}
           </fieldset>
         );
       })}
-      <button
+      <Button
         ref={addButton}
-        className="button button-secondary"
+        variant="secondary"
         type="button"
         disabled={components.length >= MAX_DOSAGE_COMPONENTS}
         onClick={() => {
@@ -138,11 +147,11 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
         }}
       >
         <Plus aria-hidden="true" size={18} /> Adicionar princípio ativo
-      </button>
+      </Button>
       {components.length >= MAX_DOSAGE_COMPONENTS && (
-        <p className="field-hint" role="status">
+        <FieldDescription role="status">
           Limite de {MAX_DOSAGE_COMPONENTS} componentes por medicamento.
-        </p>
+        </FieldDescription>
       )}
     </fieldset>
   );

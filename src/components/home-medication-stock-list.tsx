@@ -1,5 +1,6 @@
 "use client";
 
+import { urgencyColors, detailTrigger, listSurface } from "@/lib/ui-styles";
 import { useState } from "react";
 
 import { MedicationCommercialNames } from "@/components/medication-commercial-names";
@@ -7,7 +8,11 @@ import { MedicationDetailsDialog } from "@/components/medication-details-dialog"
 import { SpecialControlBadge } from "@/components/special-control-badge";
 import { MedicationStockQuantity } from "@/components/medication-stock-quantity";
 import { dosageLabel } from "@/lib/medications";
-import { getMedicationRestockForecast, getMedicationStockEstimate, medicationStockUrgency } from "@/lib/medication-stock";
+import {
+  getMedicationRestockForecast,
+  getMedicationStockEstimate,
+  medicationStockUrgency,
+} from "@/lib/medication-stock";
 import type { InventoryItem } from "@/lib/types";
 import { useCurrentTime } from "@/lib/use-current-time";
 
@@ -16,31 +21,52 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
   const selectedItem = items.find((item) => item.id === selectedId);
   const now = useCurrentTime();
   const date = now === null ? null : new Date(now);
-  const rows = items.map((item) => {
-    const estimate = date ? getMedicationStockEstimate(item, date) : null;
-    const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
-    const daysLeft = estimate?.status === "estimated" && estimate.exhausted ? 0
-      : forecast?.status === "estimated" ? forecast.daysLeft : Infinity;
-    return { item, estimate, forecast, daysLeft };
-  }).sort((a, b) => a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft);
+  const rows = items
+    .map((item) => {
+      const estimate = date ? getMedicationStockEstimate(item, date) : null;
+      const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
+      const daysLeft =
+        estimate?.status === "estimated" && estimate.exhausted
+          ? 0
+          : forecast?.status === "estimated"
+            ? forecast.daysLeft
+            : Infinity;
+      return { item, estimate, forecast, daysLeft };
+    })
+    .sort((a, b) => (a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft));
 
   return (
     <>
-      <div className="home-stock-legend" aria-label="Alertas de reposição">
-        <span className="stock-urgency-week">Até 5 dias</span>
-        <span className="stock-urgency-soon">Até 3 dias</span>
-        <span className="stock-urgency-critical">Até 1 dia / esgotado</span>
+      <div
+        className="mb-2.5 flex flex-wrap gap-1.5 text-[0.68rem] [&>span]:rounded-md [&>span]:px-1.5 [&>span]:py-1"
+        aria-label="Alertas de reposição"
+      >
+        <span className={urgencyColors.week}>Até 5 dias</span>
+        <span className={urgencyColors.soon}>Até 3 dias</span>
+        <span className={urgencyColors.critical}>Até 1 dia / esgotado</span>
       </div>
-      <ul className="stock-list home-medication-stock" aria-label="Estoque de medicamentos">
+      <ul className={listSurface} aria-label="Estoque de medicamentos">
         {rows.map(({ item, estimate, forecast }) => {
           const urgency = medicationStockUrgency(forecast, estimate?.status === "estimated" && estimate.exhausted);
           return (
-            <li className={`home-medication-row${urgency ? ` stock-urgency-${urgency}` : ""}`} key={item.id}>
-              <div className="home-medication-info">
+            <li
+              data-urgency={urgency ?? "normal"}
+              className={`relative flex items-center gap-2 px-3 py-2.5 sm:gap-4 sm:p-4 ${urgency ? urgencyColors[urgency] + " shadow-[inset_3px_0_var(--edge)]" : ""}`}
+              key={item.id}
+            >
+              <div className="min-w-0 flex-1 wrap-anywhere [&>h3]:flex [&>h3]:flex-wrap [&>h3]:items-center [&>h3]:gap-x-2 [&>h3]:gap-y-1 [&>h3]:font-bold">
                 <h3>
-                  <button className="medication-detail-trigger" type="button" aria-label={`Ver detalhes de ${item.name}`} aria-haspopup="dialog" onClick={() => setSelectedId(item.id)}>{item.name}</button>
+                  <button
+                    className={detailTrigger}
+                    type="button"
+                    aria-label={`Ver detalhes de ${item.name}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setSelectedId(item.id)}
+                  >
+                    {item.name}
+                  </button>
                   {item.medication && (
-                    <span className="home-medication-dosage">
+                    <span className="text-sm font-medium" data-slot="home-medication-dosage">
                       <span className="sr-only">Dosagem: </span>
                       {dosageLabel(item.medication)}
                     </span>
@@ -49,15 +75,24 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
                 </h3>
                 {item.medication && <MedicationCommercialNames medication={item.medication} />}
                 {item.medication && item.medication.stockPerDose === undefined && (
-                  <span className="mt-1 block text-sm font-semibold text-amber-900">Confirme a quantidade por tomada</span>
+                  <span className="mt-1 block text-sm font-semibold text-amber-900">
+                    Confirme a quantidade por tomada
+                  </span>
                 )}
               </div>
-              <MedicationStockQuantity item={item} estimate={estimate} forecast={forecast} onOpen={() => setSelectedId(item.id)} />
+              <MedicationStockQuantity
+                item={item}
+                estimate={estimate}
+                forecast={forecast}
+                onOpen={() => setSelectedId(item.id)}
+              />
             </li>
           );
         })}
       </ul>
-      {selectedItem && <MedicationDetailsDialog item={selectedItem} disabled={disabled} onClose={() => setSelectedId(null)} />}
+      {selectedItem && (
+        <MedicationDetailsDialog item={selectedItem} disabled={disabled} onClose={() => setSelectedId(null)} />
+      )}
     </>
   );
 }

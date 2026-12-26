@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Feedback } from "@/components/ui/feedback";
 import { useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { ItemForm } from "@/components/item-form";
@@ -12,14 +14,42 @@ export function ItemCreateDialog({ kind, disabled }: { kind: RecordKind; disable
   const [message, setMessage] = useState("");
 
   return (
-    <div className="creation-control">
-      <button id={kind === "medicamento" ? "novo-medicamento" : "novo-item"} className="button button-primary" type="button" disabled={disabled} onClick={() => { setMessage(""); setOpen(true); }}>
+    <div className="contents">
+      <Button
+        id={kind === "medicamento" ? "novo-medicamento" : "novo-item"}
+        variant="default"
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          setMessage("");
+          setOpen(true);
+        }}
+      >
         <Plus aria-hidden="true" size={20} /> Adicionar
-      </button>
-      {message && <p className="form-message success creation-message" role="status"><Check aria-hidden="true" size={18} />{message}</p>}
+      </Button>
+      {message && (
+        <Feedback status="success" className="basis-full" role="status">
+          <Check aria-hidden="true" size={18} />
+          {message}
+        </Feedback>
+      )}
       {open && (
-        <Modal className={kind === "medicamento" ? "medication-create" : undefined} title={kind === "medicamento" ? "Novo medicamento" : "Novo item"} busy={busy} onClose={() => setOpen(false)}>
-          <ItemForm kind={kind} disabled={disabled} onCancel={() => setOpen(false)} onPendingChange={setBusy} onSuccess={(result) => { setMessage(result); setOpen(false); }} />
+        <Modal
+          variant={kind === "medicamento" ? "create" : "default"}
+          title={kind === "medicamento" ? "Novo medicamento" : "Novo item"}
+          busy={busy}
+          onClose={() => setOpen(false)}
+        >
+          <ItemForm
+            kind={kind}
+            disabled={disabled}
+            onCancel={() => setOpen(false)}
+            onPendingChange={setBusy}
+            onSuccess={(result) => {
+              setMessage(result);
+              setOpen(false);
+            }}
+          />
         </Modal>
       )}
     </div>

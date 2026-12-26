@@ -1,12 +1,16 @@
 "use client";
 
+import { formActions } from "@/lib/ui-styles";
+import { Button } from "@/components/ui/button";
+import { Feedback } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Field, Label, FieldDescription } from "@/components/ui/field";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 
 import { createItemAction, updateItemAction } from "@/app/actions";
 import { MedicationFields } from "@/components/medication-fields";
 import { MedicationNamesField } from "@/components/medication-names-field";
-import { Button } from "@/components/ui/button";
 import { initialActionState, type ActionState } from "@/lib/action-state";
 import { normalizeMedicationNames } from "@/lib/medication-names";
 import { medicationEditFormData, type MedicationEditSection } from "@/lib/medication-edit-form";
@@ -69,9 +73,9 @@ export function ItemForm({
   const nameId = useId();
 
   const nameField = (
-    <div className="field-group">
-      <label htmlFor={nameId}>{kind === "medicamento" ? "Nome de identificação" : "Nome do item"}</label>
-      <input
+    <Field>
+      <Label htmlFor={nameId}>{kind === "medicamento" ? "Nome de identificação" : "Nome do item"}</Label>
+      <Input
         id={nameId}
         name="name"
         type="text"
@@ -85,7 +89,7 @@ export function ItemForm({
         required
         disabled={disabled || pending}
       />
-    </div>
+    </Field>
   );
 
   return (
@@ -96,7 +100,7 @@ export function ItemForm({
       // A resolved validation error also triggers React's automatic form reset.
       // Keep the draft; successful creation closes its modal explicitly.
       onReset={(event) => event.preventDefault()}
-      className={item ? "item-edit-form stack-form" : "stack-form"}
+      className={item && kind === "item" ? "grid gap-4 border-t border-border bg-[#f8faf7] p-4" : "grid min-w-0 gap-4"}
       aria-label={item ? `Editar ${item.name}` : kind === "medicamento" ? "Novo medicamento" : "Novo item"}
     >
       {item && <input type="hidden" name="itemId" value={item.id} />}
@@ -122,10 +126,11 @@ export function ItemForm({
           )}
 
           {showSection("specialControl") && (
-            <div className="field-group">
+            <Field>
               <input type="hidden" name="requiresSpecialControl" value="false" disabled={disabled || pending} />
-              <label className="special-control-option">
+              <Label className="flex min-h-11 items-center gap-3">
                 <input
+                  className="size-5 accent-primary"
                   type="checkbox"
                   name="requiresSpecialControl"
                   value="true"
@@ -135,79 +140,60 @@ export function ItemForm({
                   aria-describedby={`${nameId}-special-control-hint`}
                 />
                 <span>Controle especial</span>
-              </label>
-              <p className="field-hint" id={`${nameId}-special-control-hint`}>
-                Marque quando o medicamento for sujeito a controle especial. A exigência de receita, por si só, não indica
-                controle especial.
-              </p>
-            </div>
+              </Label>
+              <FieldDescription id={`${nameId}-special-control-hint`}>
+                Marque quando o medicamento for sujeito a controle especial. A exigência de receita, por si só, não
+                indica controle especial.
+              </FieldDescription>
+            </Field>
           )}
         </MedicationFields>
       ) : (
         <>
           {nameField}
-          <fieldset className="field-group">
-            <legend>Como ele é medido?</legend>
-            <div className="unit-options">
-              <label>
-                <input
-                  type="radio"
-                  name="unit"
-                  value="unidade"
-                  defaultChecked={unit === "unidade"}
-                  onChange={() => setUnit("unidade")}
-                  disabled={disabled || pending}
-                />
-                <span>
-                  <strong>Unidade</strong>
-                  <small>Ex.: 10 un.</small>
-                </span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="unit"
-                  value="ml"
-                  defaultChecked={unit === "ml"}
-                  onChange={() => setUnit("ml")}
-                  disabled={disabled || pending}
-                />
-                <span>
-                  <strong>Mililitros</strong>
-                  <small>Ex.: 500 ml</small>
-                </span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="unit"
-                  value="kg"
-                  defaultChecked={unit === "kg"}
-                  onChange={() => setUnit("kg")}
-                  disabled={disabled || pending}
-                />
-                <span>
-                  <strong>Quilos</strong>
-                  <small>Ex.: 2,5 kg</small>
-                </span>
-              </label>
+          <fieldset className="grid min-w-0 gap-2">
+            <legend className="mb-1 text-sm font-semibold">Como ele é medido?</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["unidade", "Unidade", "10 un."],
+                  ["ml", "Mililitros", "500 ml"],
+                  ["kg", "Quilos", "2,5 kg"],
+                ] as const
+              ).map(([value, label, example]) => (
+                <Label key={value}>
+                  <input
+                    className="peer sr-only"
+                    type="radio"
+                    name="unit"
+                    value={value}
+                    defaultChecked={unit === value}
+                    onChange={() => setUnit(value)}
+                    disabled={disabled || pending}
+                  />
+                  <span className="grid h-full cursor-pointer gap-1 rounded-xl border border-border p-2 text-center text-sm peer-checked:border-primary peer-checked:bg-secondary peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                    <strong>{label}</strong>
+                    <small>Ex.: {example}</small>
+                  </span>
+                </Label>
+              ))}
             </div>
-            {item && <p className="field-hint">Alterar a unidade mantém os valores das entradas existentes.</p>}
+            {item && <FieldDescription>Alterar a unidade mantém os valores das entradas existentes.</FieldDescription>}
           </fieldset>
         </>
       )}
 
       {state.message && (
-        <p className={`form-message ${state.status}`} role="status">
+        <Feedback status={state.status} role="status">
           {state.status === "success" && <Check aria-hidden="true" size={18} />}
           {state.message}
-        </p>
+        </Feedback>
       )}
 
       {!hideActions && (
-        <div className="item-form-actions">
+        <div className={formActions}>
           <Button className="h-12 rounded-xl font-semibold" type="submit" disabled={disabled || pending}>
-            {pending && <LoaderCircle className="spin" aria-hidden="true" size={20} />}
+            {pending && <LoaderCircle className="animate-spin" aria-hidden="true" size={20} />}
             {pending
               ? "Salvando..."
               : item

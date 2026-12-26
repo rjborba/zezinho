@@ -1,5 +1,10 @@
 "use client";
 
+import { formActions, quantityGroup } from "@/lib/ui-styles";
+import { Button } from "@/components/ui/button";
+import { Feedback } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
+import { Field, Label, FieldDescription } from "@/components/ui/field";
 import { useActionState, useId, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 
@@ -30,19 +35,16 @@ export function EntryForm({
   onSuccess?: (message: string) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
-  const [actionState, formAction, pending] = useActionState(
-    async (previousState: ActionState, formData: FormData) => {
-      onPendingChange?.(true);
-      try {
-        const result = await createEntryAction(previousState, formData);
-        if (result.status === "success") onSuccess?.(result.message);
-        return result;
-      } finally {
-        onPendingChange?.(false);
-      }
-    },
-    initialActionState,
-  );
+  const [actionState, formAction, pending] = useActionState(async (previousState: ActionState, formData: FormData) => {
+    onPendingChange?.(true);
+    try {
+      const result = await createEntryAction(previousState, formData);
+      if (result.status === "success") onSuccess?.(result.message);
+      return result;
+    } finally {
+      onPendingChange?.(false);
+    }
+  }, initialActionState);
   const state = actionState ?? initialActionState;
   const [entryDate] = useState(() => formatEntryDateTime(new Date()));
   const [selectedId, setSelectedId] = useState(items[0]?.id ?? "");
@@ -55,12 +57,22 @@ export function EntryForm({
   const adjustment = entryType === "adjustment";
 
   return (
-    <form action={formAction} onReset={(event) => event.preventDefault()} className="stack-form" aria-label={`${adjustment ? "Ajuste de estoque de" : "Nova entrada de"} ${label.toLocaleLowerCase("pt-BR")}`}>
+    <form
+      action={formAction}
+      onReset={(event) => event.preventDefault()}
+      className="grid min-w-0 gap-4"
+      aria-label={`${adjustment ? "Ajuste de estoque de" : "Nova entrada de"} ${label.toLocaleLowerCase("pt-BR")}`}
+    >
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="entryType" value={entryType} />
-      {adjustment && <p className="notice">Informe o saldo total na data e hora escolhidas. O ajuste substitui o saldo de referência sem registrar uma compra. Para saldo após as doses do dia, escolha um horário posterior à última dose.</p>}
-      <div className="field-group">
-        <label htmlFor={`${id}-item`}>{label}</label>
+      {adjustment && (
+        <p className="rounded-2xl border border-primary/15 bg-secondary p-4 text-sm leading-relaxed text-secondary-foreground">
+          Informe o saldo total na data e hora escolhidas. O ajuste substitui o saldo de referência sem registrar uma
+          compra. Para saldo após as doses do dia, escolha um horário posterior à última dose.
+        </p>
+      )}
+      <Field>
+        <Label htmlFor={`${id}-item`}>{label}</Label>
         <SearchableItemSelect
           id={`${id}-item`}
           label={label}
@@ -70,37 +82,59 @@ export function EntryForm({
           onSelect={setSelectedId}
           disabled={disabled || pending}
         />
-      </div>
-      {selectedItem?.medication && <><MedicationCommercialNames medication={selectedItem.medication} /><MedicationSummary medication={selectedItem.medication} /></>}
-      {kind === "medicamento" && selectedItem && <p className="field-hint">Registre o estoque em {unitLabel(selectedItem.unit, "long")}, sem alterar a dosagem do medicamento.</p>}
+      </Field>
+      {selectedItem?.medication && (
+        <>
+          <MedicationCommercialNames medication={selectedItem.medication} />
+          <MedicationSummary medication={selectedItem.medication} />
+        </>
+      )}
+      {kind === "medicamento" && selectedItem && (
+        <FieldDescription>
+          Registre o estoque em {unitLabel(selectedItem.unit, "long")}, sem alterar a dosagem do medicamento.
+        </FieldDescription>
+      )}
 
-      <EntryDateField id={`${id}-date`} defaultValue={entryDate} disabled={disabled || pending} adjustment={adjustment} />
+      <EntryDateField
+        id={`${id}-date`}
+        defaultValue={entryDate}
+        disabled={disabled || pending}
+        adjustment={adjustment}
+      />
 
-      {adjustment ? <input type="hidden" name="quantity" value="0" /> : <div className="field-group">
-        <label htmlFor={`${id}-quantity`}>Quanto foi comprado?</label>
-        <div className="quantity-input">
-          <input
-            id={`${id}-quantity`}
-            name="quantity"
-            type="number"
-            inputMode="decimal"
-            placeholder={countUnit ? "10" : "0,0"}
-            min={countUnit ? "1" : "0.001"}
-            step={countUnit ? "1" : "0.001"}
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            disabled={disabled || pending}
-            required
-          />
-          <span>{selectedItem ? unitLabel(selectedItem.unit, "short") : ""}</span>
-        </div>
-      </div>}
+      {adjustment ? (
+        <input type="hidden" name="quantity" value="0" />
+      ) : (
+        <Field>
+          <Label htmlFor={`${id}-quantity`}>Quanto foi comprado?</Label>
+          <div className={quantityGroup}>
+            <Input
+              id={`${id}-quantity`}
+              name="quantity"
+              type="number"
+              inputMode="decimal"
+              placeholder={countUnit ? "10" : "0,0"}
+              min={countUnit ? "1" : "0.001"}
+              step={countUnit ? "1" : "0.001"}
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              disabled={disabled || pending}
+              required
+            />
+            <span>{selectedItem ? unitLabel(selectedItem.unit, "short") : ""}</span>
+          </div>
+        </Field>
+      )}
 
-      <div className="field-group">
-        <label htmlFor={`${id}-remaining`}>{adjustment ? "Saldo total em estoque" : "Quanto ainda tinha?"}</label>
-        <p className="field-hint">{adjustment ? "Quantidade total nessa data, não a diferença. Pode ser zero." : "Informe o saldo antes dessa compra, na data escolhida."}</p>
-        <div className="quantity-input">
-          <input
+      <Field>
+        <Label htmlFor={`${id}-remaining`}>{adjustment ? "Saldo total em estoque" : "Quanto ainda tinha?"}</Label>
+        <FieldDescription>
+          {adjustment
+            ? "Quantidade total nessa data, não a diferença. Pode ser zero."
+            : "Informe o saldo antes dessa compra, na data escolhida."}
+        </FieldDescription>
+        <div className={quantityGroup}>
+          <Input
             id={`${id}-remaining`}
             name="remainingQuantity"
             type="number"
@@ -114,21 +148,25 @@ export function EntryForm({
           />
           <span>{selectedItem ? unitLabel(selectedItem.unit, "short") : ""}</span>
         </div>
-      </div>
+      </Field>
 
       {state.message && (
-        <p className={`form-message ${state.status}`} role="status">
+        <Feedback status={state.status} role="status">
           {state.status === "success" && <Check aria-hidden="true" size={18} />}
           {state.message}
-        </p>
+        </Feedback>
       )}
 
-      <div className="item-form-actions">
-        <button className="button button-primary" type="submit" disabled={disabled || pending}>
-          {pending && <LoaderCircle className="spin" aria-hidden="true" size={20} />}
+      <div className={formActions}>
+        <Button variant="default" type="submit" disabled={disabled || pending}>
+          {pending && <LoaderCircle className="animate-spin" aria-hidden="true" size={20} />}
           {pending ? "Registrando..." : adjustment ? "Confirmar ajuste" : "Confirmar entrada"}
-        </button>
-        {onCancel && <button className="button button-secondary" type="button" disabled={pending} onClick={onCancel}>Cancelar</button>}
+        </Button>
+        {onCancel && (
+          <Button variant="secondary" type="button" disabled={pending} onClick={onCancel}>
+            Cancelar
+          </Button>
+        )}
       </div>
     </form>
   );

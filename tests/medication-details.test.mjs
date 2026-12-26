@@ -215,7 +215,7 @@ test("details show live calculated stock, remaining days and run-out date instea
     const empty = renderStock(stockRecord({ total: 1 }));
     assert.match(empty, /Estoque esgotado/);
     assert.match(empty, /<strong>0 un\.<\/strong>/);
-    assert.match(empty, /stock-urgency-critical/);
+    assert.match(empty, /data-urgency="critical"/);
     assert.match(empty, /Estoque estimado esgotado/);
   } finally { uiNow = null; }
 });
@@ -362,4 +362,31 @@ test("form changes require confirmation and preserve fractional intake, discard 
   const saved = parse("form", { ...change, confirmForm: "true" }, record);
   assert.equal(saved.unit, item.unit);
   assert.deepEqual(saved.medication, { ...medication, productForm: change.productForm });
+});
+
+test("medication forms use the shared accessible Tailwind controls and dialog surface", () => {
+  const html = renderToStaticMarkup(createElement(ItemForm, { item, section: "posology" }));
+  for (const slot of ["field", "label", "input", "native-select", "textarea", "button", "card"]) {
+    assert.ok(html.includes('data-slot="' + slot + '"'), slot);
+  }
+  const dialog = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item, onClose() {} }));
+  assert.match(dialog, /<dialog[^>]*data-slot="dialog"[^>]*aria-labelledby/);
+  assert.match(dialog, /overscroll-contain/);
+});
+
+test("a blank custom label cannot erase a form and new values respect the length limit", () => {
+  const record = { ...item, medication: { ...item.medication, productForm: "Solução" } };
+  for (const productForm of ["   ", "a".repeat(61)]) {
+    const data = medicationEditFormData(record, "form", form({ productForm, confirmForm: "true" }));
+    assert.match(parseCatalogForm(data).error, /forma/);
+  }
+  const cleared = parse("form", { productForm: "", confirmForm: "true" }, record);
+  assert.equal(cleared.medication.productForm, undefined);
+});
+
+test("a saved form mismatch stays visible outside the editor until the prescription is reconciled", () => {
+  const record = { ...item, medication: { ...item.medication, productForm: "Cápsula", intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } } };
+  const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
+  assert.match(html, /Unidade registrada diferente da forma/);
+  assert.match(html, /0,5 comprimido por tomada/);
 });

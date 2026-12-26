@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 
 import { Modal } from "@/components/modal";
 
-export function CalendarModal({ children, returnToPrevious = false }: {
+export function CalendarModal({
+  children,
+  returnToPrevious = false,
+}: {
   children: ReactNode;
   returnToPrevious?: boolean;
 }) {
@@ -17,9 +20,9 @@ export function CalendarModal({ children, returnToPrevious = false }: {
       fullscreen
       compactHeader
       closeLabel="Fechar agenda"
-      onClose={() => returnToPrevious ? router.back() : router.replace("/")}
+      onClose={() => (returnToPrevious ? router.back() : router.replace("/"))}
     >
-      <div className="calendar-modal-content">{children}</div>
+      <div className="flex h-full min-w-0 flex-col gap-5">{children}</div>
     </Modal>
   );
 }

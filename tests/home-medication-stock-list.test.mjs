@@ -90,7 +90,7 @@ test("home shows a special-control badge only when the stored flag is true", () 
     item({ id: "antibiotic", name: "Sulfametoxazol + trimetoprima", requiresSpecialControl: false }),
     item({ id: "legacy", name: "Snapshot antigo", requiresPrescription: true }),
   ]);
-  assert.equal((html.match(/class="special-control-badge"/g) ?? []).length, 1);
+  assert.equal((html.match(/data-badge="special-control"/g) ?? []).length, 1);
   assert.match(html, /Controle especial/);
   assert.doesNotMatch(html, /Receita necessária/);
   assert.equal((html.match(/<li /g) ?? []).length, 4);
@@ -103,7 +103,7 @@ test("the compact balance shows live estimated units and opens an auditable refe
   try {
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     assert.match(render([record]), /<strong>22<\/strong>/);
-    assert.match(render([record]), /class="home-stock-coverage">Acaba em 11 dias<\/strong>/);
+    assert.match(render([record]), /data-slot="home-stock-coverage">Acaba em 11 dias<\/strong>/);
     assert.doesNotMatch(render([record]), /estimadas|registradas/);
     uiNow = Date.parse("2026-10-27T21:00:00-03:00");
     assert.match(render([record]), /<strong>21<\/strong>/);
@@ -146,19 +146,19 @@ test("home displays the current calculated balance, refill date and color band w
       const html = render([{ ...record, total }]);
       assert.match(html, new RegExp(`<strong>${total}</strong>`));
       assert.match(html, new RegExp(`${total === 1 ? "Acaba hoje" : total === 2 ? "Acaba amanhã" : `Acaba em ${total - 1} dias`}<`));
-      assert.ok(html.indexOf('class="home-stock-coverage"') < html.indexOf('class="home-stock-balance"'));
+      assert.ok(html.indexOf('data-slot="home-stock-coverage"') < html.indexOf('data-slot="home-stock-balance"'));
       assert.match(html, /Acaba em \d{2}\/\d{2}</);
       assert.doesNotMatch(html, /Repor/);
       const lastDose = new Date(Date.UTC(2026, 9, 27 + total - 1)).toISOString().slice(0, 10).split("-").reverse().join("/");
       assert.ok(html.includes(`Acaba em ${lastDose}`));
-      if (severity) assert.match(html, new RegExp(`class="home-medication-row stock-urgency-${severity}"`));
-      else assert.match(html, /class="home-medication-row"/);
+      if (severity) assert.match(html, new RegExp(`data-urgency="${severity}"`));
+      else assert.match(html, /data-urgency="normal"/);
       assert.doesNotMatch(html, /role="dialog"/);
     }
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     const exhausted = render([{ ...record, total: 1 }]);
     assert.match(exhausted, /<strong>0<\/strong>/);
-    assert.match(exhausted, /home-medication-row stock-urgency-critical/);
+    assert.match(exhausted, /data-urgency="critical"/);
     assert.match(exhausted, /Estoque estimado esgotado/);
     assert.match(exhausted, /Estoque esgotado</);
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
@@ -170,7 +170,7 @@ test("home displays the current calculated balance, refill date and color band w
     const unknown = render([{ ...record, medication: { ...medication, stockPerDose: undefined } }]);
     assert.match(unknown, /Previsão indisponível/);
     assert.doesNotMatch(unknown, /home-stock-coverage/);
-    assert.match(unknown, /class="home-medication-row"/);
+    assert.match(unknown, /data-urgency="normal"/);
     const prn = render([{ ...record, medication: { ...medication, posology: { type: "free", instructions: "Se necessário" } } }]);
     assert.match(prn, /Uso se necessário · sem previsão/);
     assert.doesNotMatch(prn, /home-stock-coverage/);
@@ -217,7 +217,7 @@ test("days of stock on home follow the dose quantity, daily frequency and weekly
     for (const [details, days] of cases) {
       const html = render([item({ total: 6, stockReferenceAt: referenceAt, medication: details,
         medicationHistory: [{ effectiveAt: referenceAt, medication: details, unit: "unidade" }] })]);
-      assert.match(html, new RegExp(`class="home-stock-coverage">Acaba em ${days} dias</strong>`));
+      assert.match(html, new RegExp(`data-slot="home-stock-coverage">Acaba em ${days} dias</strong>`));
     }
   } finally { uiNow = null; }
 });

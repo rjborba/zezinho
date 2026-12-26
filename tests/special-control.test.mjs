@@ -184,8 +184,8 @@ test("catalog medication rows display the flag independently of their dosage and
   const item = { id: "required", name: "Teste", unit: "unidade", kind: "medicamento", medication: null, requiresSpecialControl: true, archivedAt: null, lastRestockedAt: null };
   const render = (overrides) => renderToStaticMarkup(createElement(ItemRow, { item: { ...item, ...overrides } }));
   assert.match(render({}), /Controle especial/);
-  assert.doesNotMatch(render({}), /class="medication-badge"/);
-  assert.doesNotMatch(render({ requiresSpecialControl: false }), /class="medication-badges"/);
+  assert.doesNotMatch(render({}), />Medicamento<\/span>/);
+  assert.doesNotMatch(render({ requiresSpecialControl: false }), /data-slot="badge"/);
   assert.doesNotMatch(render({ requiresSpecialControl: false }), /Controle especial/);
   assert.doesNotMatch(render({ kind: "item" }), /Controle especial/);
 });
@@ -213,7 +213,7 @@ test("calendar cards show and announce special control on each dose, including u
     scheduledMedication({ id: "untimed", medication: { ...scheduledMedication().medication, posology: { type: "free", instructions: "Conforme orientação" } } }),
   ];
   const html = renderToStaticMarkup(createElement(MedicationCalendar, { items }));
-  assert.equal((html.match(/class="special-control-badge"/g) ?? []).length, 3);
+  assert.equal((html.match(/data-badge="special-control"/g) ?? []).length, 3);
   assert.equal((html.match(/aria-label="[^"]*Controle especial\. Ver detalhes"/g) ?? []).length, 3);
 });
 
@@ -237,27 +237,25 @@ test("calendar route badges use registered labels on every dose and custom untim
   const before = JSON.stringify(items);
   const render = (values) => renderToStaticMarkup(createElement(MedicationCalendar, { items: values }));
   const html = render(items);
-  assert.equal((html.match(/class="calendar-route-badge"/g) ?? []).length, routes.length * 2 + 1);
+  assert.equal((html.match(/data-badge="route"/g) ?? []).length, routes.length * 2 + 1);
   for (const route of routes) {
-    assert.equal(html.split(`class="calendar-route-badge">${route.label}</span>`).length - 1, 2);
+    assert.equal(html.split(`data-badge="route">${route.label}</span>`).length - 1, 2);
     assert.ok(html.includes(`Via: ${route.label}`));
   }
-  assert.match(html, /class="calendar-route-badge">Via personalizada<\/span>/);
+  assert.match(html, /data-badge="route">Via personalizada<\/span>/);
   assert.match(html, /aria-label="Horário não definido, Personalizado,[^"]*Via: Via personalizada, Controle especial/);
   assert.equal(JSON.stringify(items), before);
   for (const medication of [null, { ...scheduledMedication().medication, administrationRoute: "", customRoute: "" }]) {
     const incomplete = render([scheduledMedication({ medication, requiresSpecialControl: false })]);
-    assert.doesNotMatch(incomplete, /calendar-route-badge|calendar-event-badges|Via:/);
+    assert.doesNotMatch(incomplete, /data-badge="route"|data-slot="event-badges"|Via:/);
   }
 });
 
 test("the A4 print sheet renders the same badge at every registered dose only for flagged medications", () => {
-  const { MedicationPrintSheet } = loadSource("components/medication-print-sheet.tsx", {
-    "./medication-print.module.css": { default: new Proxy({}, { get: (_target, name) => String(name) }) },
-  });
+  const { MedicationPrintSheet } = loadSource("components/medication-print-sheet.tsx", {});
   const items = [scheduledMedication(), scheduledMedication({ id: "simple", name: "Receita simples", requiresSpecialControl: false })];
   const html = renderToStaticMarkup(createElement(MedicationPrintSheet, { items, generatedAt: "2026-10-25T12:00:00-03:00" }));
-  assert.equal((html.match(/class="special-control-badge specialControlBadge"/g) ?? []).length, 2);
+  assert.equal((html.match(/data-badge="special-control"/g) ?? []).length, 2);
   assert.equal((html.match(/>Controle especial<\/span>/g) ?? []).length, 2);
   assert.doesNotMatch(html, /Receita necessária/);
 });

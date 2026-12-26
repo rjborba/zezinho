@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import styles from "./medication-print.module.css";
 
 export function MedicationPrintPreview({ children }: { children: ReactNode }) {
@@ -46,8 +47,11 @@ export function MedicationPrintPreview({ children }: { children: ReactNode }) {
       content.style.width = `${sheet.clientWidth / scale}px`;
       const previewScale = Math.min(1, preview.clientWidth / paper.offsetWidth);
       content.style.transform = `scale(${scale})`;
-      setLayout((previous) => previous.ready && previous.scale === scale && previous.previewScale === previewScale
-        ? previous : { scale, previewScale, ready: true });
+      setLayout((previous) =>
+        previous.ready && previous.scale === scale && previous.previewScale === previewScale
+          ? previous
+          : { scale, previewScale, ready: true },
+      );
     };
 
     const observer = new ResizeObserver(fit);
@@ -55,24 +59,49 @@ export function MedicationPrintPreview({ children }: { children: ReactNode }) {
     observer.observe(content);
     void document.fonts.ready.then(fit);
     window.addEventListener("afterprint", fit);
-    return () => { active = false; observer.disconnect(); window.removeEventListener("afterprint", fit); };
+    return () => {
+      active = false;
+      observer.disconnect();
+      window.removeEventListener("afterprint", fit);
+    };
   }, []);
 
   return (
-    <main className={styles.page}>
-      <div className={styles.toolbar}>
-        <Link href="/medicamentos" className={styles.back}><ArrowLeft size={18} aria-hidden="true" /> Medicamentos</Link>
-        <div className={styles.actions}>
+    <main className={`${styles.page} mx-auto max-w-[850px] px-4 py-6`}>
+      <div className="mb-5 print:hidden">
+        <Link href="/medicamentos" className="inline-flex items-center gap-1.5 font-semibold text-primary">
+          <ArrowLeft size={18} aria-hidden="true" /> Medicamentos
+        </Link>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 font-semibold">
           <p>Uma folha A4 · Todos os medicamentos ativos</p>
-          <button type="button" className="button button-primary" disabled={!layout.ready} onClick={() => window.print()}><Printer size={18} aria-hidden="true" /> Imprimir / Salvar PDF</button>
+          <Button type="button" disabled={!layout.ready} onClick={() => window.print()}>
+            <Printer size={18} aria-hidden="true" /> Imprimir / Salvar PDF
+          </Button>
         </div>
-        <p className={styles.hint}>Na impressão, use papel A4, escala de 100% e desative cabeçalhos e rodapés do navegador.</p>
-        {layout.ready && layout.scale < 0.75 && <p className={styles.hint} role="status">A lista foi reduzida para caber em uma folha. Confira se o texto está legível antes de imprimir.</p>}
+        <p className="mt-2.5 text-sm text-muted-foreground">
+          Na impressão, use papel A4, escala de 100% e desative cabeçalhos e rodapés do navegador.
+        </p>
+        {layout.ready && layout.scale < 0.75 && (
+          <p className="mt-2.5 text-sm text-muted-foreground" role="status">
+            A lista foi reduzida para caber em uma folha. Confira se o texto está legível antes de imprimir.
+          </p>
+        )}
       </div>
-      <div ref={previewRef} className={styles.preview} style={{ "--preview-scale": layout.previewScale } as CSSProperties} aria-label="Prévia de impressão em uma folha A4">
+      <div
+        ref={previewRef}
+        className={styles.preview}
+        style={{ "--preview-scale": layout.previewScale } as CSSProperties}
+        aria-label="Prévia de impressão em uma folha A4"
+      >
         <div ref={paperRef} className={styles.paper}>
           <div ref={sheetRef} className={styles.sheet}>
-            <div ref={contentRef} className={styles.content} style={{ "--content-scale": layout.scale } as CSSProperties}>{children}</div>
+            <div
+              ref={contentRef}
+              className={styles.content}
+              style={{ "--content-scale": layout.scale } as CSSProperties}
+            >
+              {children}
+            </div>
           </div>
         </div>
       </div>

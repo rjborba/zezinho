@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 
@@ -34,10 +35,7 @@ export function SearchableItemSelect({
   const filteredItems = useMemo(() => {
     const normalizedQuery = normalizeSearch(query.trim());
 
-    if (
-      !normalizedQuery ||
-      normalizedQuery === normalizeSearch(selectedItem?.name ?? "")
-    ) {
+    if (!normalizedQuery || normalizedQuery === normalizeSearch(selectedItem?.name ?? "")) {
       return items;
     }
 
@@ -53,7 +51,7 @@ export function SearchableItemSelect({
 
   return (
     <div
-      className="searchable-select"
+      className="relative min-w-0"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setOpen(false);
@@ -64,11 +62,12 @@ export function SearchableItemSelect({
       <input type="hidden" name="itemId" value={selectedId} />
 
       <div
-        className="searchable-select-control"
+        className="flex items-center rounded-xl border border-input bg-card focus-within:ring-2 focus-within:ring-ring"
         onClick={() => inputRef.current?.focus()}
       >
-        <Search aria-hidden="true" size={18} />
-        <input
+        <Search className="ml-3 shrink-0 text-muted-foreground" aria-hidden="true" size={18} />
+        <Input
+          className="border-0 shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:hidden"
           id={id}
           ref={inputRef}
           type="search"
@@ -81,9 +80,7 @@ export function SearchableItemSelect({
           aria-expanded={open}
           aria-controls={listboxId}
           aria-activedescendant={
-            open && filteredItems[activeIndex]
-              ? `${id}-option-${filteredItems[activeIndex].id}`
-              : undefined
+            open && filteredItems[activeIndex] ? `${id}-option-${filteredItems[activeIndex].id}` : undefined
           }
           disabled={disabled}
           required
@@ -107,9 +104,7 @@ export function SearchableItemSelect({
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setOpen(true);
-              setActiveIndex((current) =>
-                Math.min(current + 1, Math.max(filteredItems.length - 1, 0)),
-              );
+              setActiveIndex((current) => Math.min(current + 1, Math.max(filteredItems.length - 1, 0)));
             }
 
             if (event.key === "ArrowUp") {
@@ -131,21 +126,20 @@ export function SearchableItemSelect({
             }
           }}
         />
-        <ChevronDown
-          className={open ? "searchable-select-chevron is-open" : "searchable-select-chevron"}
-          aria-hidden="true"
-          size={18}
-        />
+        <ChevronDown className={open ? "mr-3 shrink-0 rotate-180" : "mr-3 shrink-0"} aria-hidden="true" size={18} />
       </div>
 
       {open && (
-        <div className="searchable-select-list" id={listboxId} role="listbox">
+        <div
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-1 shadow-lg"
+          id={listboxId}
+          role="listbox"
+        >
           {filteredItems.length > 0 ? (
             filteredItems.map((item, index) => (
               <button
-                className={`searchable-select-option${
-                  index === activeIndex ? " is-active" : ""
-                }${item.id === selectedId ? " is-selected" : ""}`}
+                data-active={index === activeIndex}
+                className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg p-3 text-left text-sm data-[active=true]:bg-secondary aria-selected:font-bold aria-selected:text-primary"
                 id={`${id}-option-${item.id}`}
                 key={item.id}
                 type="button"
@@ -155,15 +149,18 @@ export function SearchableItemSelect({
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => chooseItem(item)}
               >
-                <span className="searchable-select-option-label">
-                  <span>{medicationTitle(item.name, item.medication)}{item.archivedAt ? " (arquivado)" : ""}</span>
+                <span className="grid min-w-0 gap-1 wrap-anywhere [&>small]:text-muted-foreground">
+                  <span>
+                    {medicationTitle(item.name, item.medication)}
+                    {item.archivedAt ? " (arquivado)" : ""}
+                  </span>
                   {!!item.medication?.otherNames?.length && <small>{item.medication.otherNames.join(" · ")}</small>}
                 </span>
                 {item.id === selectedId && <Check aria-hidden="true" size={18} />}
               </button>
             ))
           ) : (
-            <p className="searchable-select-empty">Nenhum {label.toLocaleLowerCase("pt-BR")} encontrado.</p>
+            <p className="p-3 text-sm text-muted-foreground">Nenhum {label.toLocaleLowerCase("pt-BR")} encontrado.</p>
           )}
         </div>
       )}

@@ -215,9 +215,9 @@ test("weekly skipping agrees with a simple dose-by-dose calendar reference", () 
 test("actual UI renders red at five days, clear text and no alert for covered periods", () => {
   const render = (result) => renderToStaticMarkup(createElement(MedicationRestockStatus, { forecast: result, unit: "unidade" }));
   const sixDays = render(forecast(stock(), new Date("2026-10-14T07:00:00-03:00")));
-  assert.doesNotMatch(sixDays, /medication-forecast-urgent/);
+  assert.doesNotMatch(sixDays, /data-urgent="true"/);
   const fiveDays = render(forecast(stock(), new Date("2026-10-15T07:00:00-03:00")));
-  assert.match(fiveDays, /medication-forecast-urgent/);
+  assert.match(fiveDays, /data-urgent="true"/);
   assert.match(fiveDays, /Acaba em 5 dias · comprar em breve/);
   assert.match(render(forecast(stock(), new Date("2026-10-19T07:00:00-03:00"))), /Acaba amanhã/);
   assert.match(render(forecast(stock(), new Date("2026-10-20T07:00:00-03:00"))), /Acaba hoje/);
@@ -225,17 +225,17 @@ test("actual UI renders red at five days, clear text and no alert for covered pe
   assert.match(render(forecast(stock(), new Date("2026-10-21T09:00:00-03:00"))), /Comprar agora/);
   const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));
   assert.match(covered, /Estoque suficiente para o período/);
-  assert.doesNotMatch(covered, /medication-forecast-urgent/);
+  assert.doesNotMatch(covered, /data-urgent="true"/);
   assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Informe no cadastro a quantidade/);
   const free = render(forecast(stock({}, { posology: { type: "free", instructions: "Quando necessário" } }), today));
   assert.match(free, /Use uma posologia diária ou por dias da semana/);
-  assert.doesNotMatch(free, /Comprar até|medication-forecast-urgent/);
+  assert.doesNotMatch(free, /Comprar até|data-urgent="true"/);
 });
 
 test("server-rendered forecast has a stable placeholder instead of a cached current date", () => {
   const html = renderToStaticMarkup(createElement(MedicationRestockForecast, { item: stock() }));
   assert.match(html, /Calculando próxima compra/);
-  assert.doesNotMatch(html, /medication-forecast-urgent/);
+  assert.doesNotMatch(html, /data-urgent="true"/);
 });
 
 test("restored item editors remain usable without action feedback", () => {
