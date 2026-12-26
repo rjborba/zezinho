@@ -120,8 +120,22 @@ export function parseCatalogForm(formData: FormData, { preserveMissingStock = fa
     components.push({ ...(ingredient ? { ingredient } : {}), amount, unit: dosageUnit });
   }
 
-  const productForm = field("productForm");
-  if (productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
+  const rawForm = String(formData.get("productForm") ?? "");
+  const previous = formData.get("previousMedication");
+  let previousForm = "";
+  if (previous) {
+    try {
+      previousForm = JSON.parse(String(previous)).productForm ?? "";
+    } catch {
+      return { error: "Cadastro inválido. Atualize a página e tente novamente." };
+    }
+  }
+  const unchanged = rawForm === previousForm;
+  if (previous && !unchanged && formData.get("confirmForm") !== "true") {
+    return { error: "Confirme a troca de forma e a manutenção da tomada e do estoque." };
+  }
+  const productForm = unchanged ? rawForm : rawForm.trim();
+  if (!unchanged && productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
   const medication: MedicationDetails = { otherNames, posology, administrationRoute, customRoute, period, dosage: { components } };
   if (productForm) medication.productForm = productForm;
 

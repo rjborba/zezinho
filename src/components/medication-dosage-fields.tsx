@@ -22,7 +22,7 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
   const [components, setComponents] = useState(() =>
     medication
       ? dosageComponents(medication).map(componentDraft)
-      : [{ id: 0, ingredient: "", amount: "", unit: "mg", customUnit: "", focusOnMount: false }],
+      : [{ id: 0, ingredient: "", amount: "", unit: "", customUnit: "", focusOnMount: false }],
   );
   const nextId = useRef(components.length);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -79,9 +79,11 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
                 <select
                   id={`${componentId}-unit`}
                   name="dosageUnit"
+                  required
                   value={component.unit}
                   onChange={(event) => updateComponent(component.id, "unit", event.target.value)}
                 >
+                  <option value="" disabled>Selecione</option>
                   {DOSAGE_UNITS.map((unit) => (
                     <option key={unit} value={unit}>
                       {unit}
@@ -131,7 +133,7 @@ export function MedicationDosageFields({ medication }: { medication?: Medication
           const componentId = nextId.current++;
           setComponents((current) => [
             ...current,
-            { id: componentId, ingredient: "", amount: "", unit: "mg", customUnit: "", focusOnMount: true },
+            { id: componentId, ingredient: "", amount: "", unit: "", customUnit: "", focusOnMount: true },
           ]);
         }}
       >

@@ -14,8 +14,8 @@ export function MedicationScheduleFields({
 }: {
   medication?: MedicationDetails | null;
   section?: MedicationEditSection;
-  posologyType: MedicationDetails["posology"]["type"];
-  setPosologyType: (type: MedicationDetails["posology"]["type"]) => void;
+  posologyType: MedicationDetails["posology"]["type"] | "";
+  setPosologyType: (type: MedicationDetails["posology"]["type"] | "") => void;
 }) {
   const id = useId();
 
@@ -34,7 +34,7 @@ export function MedicationScheduleFields({
   const [notes, setNotes] = useState(medication && medication.posology.type !== "free" ? medication.posology.notes : "");
   const [route, setRoute] = useState(medication?.administrationRoute ?? "");
   const [customRoute, setCustomRoute] = useState(medication?.customRoute ?? "");
-  const [periodType, setPeriodType] = useState(medication?.period.type ?? "indefinite");
+  const [periodType, setPeriodType] = useState(medication?.period.type ?? "");
   const [startDate, setStartDate] = useState(medication?.period.type === "range" ? medication.period.startDate : "");
   const [endDate, setEndDate] = useState(medication?.period.type === "range" ? medication.period.endDate : "");
 
@@ -44,7 +44,7 @@ export function MedicationScheduleFields({
         <>
           <div
             className={
-              posologyType === "free"
+              !posologyType || posologyType === "free"
                 ? undefined
                 : "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-end gap-3 max-[380px]:grid-cols-1"
             }
@@ -53,16 +53,17 @@ export function MedicationScheduleFields({
               <label htmlFor={`${id}-posology`}>Frequência</label>
               <select
                 id={`${id}-posology`}
-                name="posologyType"
+                name="posologyType" required
                 value={posologyType}
                 onChange={(event) => setPosologyType(event.target.value as typeof posologyType)}
               >
+                <option value="" disabled>Selecione</option>
                 <option value="daily">Diária</option>
                 <option value="weekly">Semanal</option>
                 <option value="free">Livre</option>
               </select>
             </div>
-            {posologyType !== "free" && (
+            {posologyType && posologyType !== "free" && (
               <div className="field-group">
                 <label htmlFor={`${id}-frequency`}>Vezes ao dia</label>
                 <input
@@ -80,7 +81,7 @@ export function MedicationScheduleFields({
               </div>
             )}
           </div>
-          {posologyType === "free" ? (
+          {!posologyType ? null : posologyType === "free" ? (
             <div className="field-group">
               <label htmlFor={`${id}-instructions`}>Como e quando tomar?</label>
               <textarea
@@ -213,11 +214,12 @@ export function MedicationScheduleFields({
             <label htmlFor={`${id}-period`}>Período de uso</label>
             <select
               id={`${id}-period`}
-              name="periodType"
+              name="periodType" required
               value={periodType}
               onChange={(event) => setPeriodType(event.target.value as typeof periodType)}
             >
-              <option value="indefinite">Uso contínuo · sem data final</option>
+              <option value="" disabled>Selecione</option>
+                <option value="indefinite">Uso contínuo · sem data final</option>
               <option value="range">Data de início e fim</option>
             </select>
           </div>

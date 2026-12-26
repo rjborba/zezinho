@@ -93,3 +93,18 @@ export function periodStatus(period: MedicationDetails["period"], today: string)
   if (today === period.endDate) return "Termina hoje";
   return "Em uso";
 }
+
+export const PRODUCT_FORMS = ["Comprimido", "Cápsula", "Solução", "Suspensão", "Xarope", "Creme", "Pomada", "Spray", "Pó"];
+
+// Compare whole names only. Never normalize the stored label or infer from strength.
+export function formIntakeUnit(form: string) {
+  switch (form.trim().toLowerCase().normalize("NFC")) {
+    case "comprimido":
+    case "comprimidos": return "comprimido";
+    case "capsula":
+    case "capsulas":
+    case "cápsula":
+    case "cápsulas": return "cápsula";
+    default: return "";
+  }
+}

@@ -7,7 +7,7 @@ import { MedicationScheduleFields } from "@/components/medication-schedule-field
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
-import { INTAKE_UNITS, matchingStockUnit } from "@/lib/medications";
+import { formIntakeUnit, intakeLabel, INTAKE_UNITS, matchingStockUnit, PRODUCT_FORMS } from "@/lib/medications";
 import { MEDICATION_STOCK_UNITS, type MedicationDetails, type StockUnit } from "@/lib/types";
 import { formatQuantity, isCountUnit, unitLabel } from "@/lib/units";
 
@@ -50,11 +50,27 @@ const amountProps = {
 export function MedicationFields({ medication, existingUnit, disabled, section, identification, children }: FieldsProps) {
   const id = useId();
   const intake = medication?.intake;
-  const [frequency, setFrequency] = useState(medication?.posology.type ?? "daily");
+  const [frequency, setFrequency] = useState<MedicationDetails["posology"]["type"] | "">(medication?.posology.type ?? "");
   const [amount, setAmount] = useState(String(intake?.amount ?? ""));
-  const [intakeUnit, setIntakeUnit] = useState(intake?.unit ?? "");
+  const original = medication?.productForm ?? "";
+  const [form, setForm] = useState(original);
+  const [custom, setCustom] = useState(!!original && !PRODUCT_FORMS.includes(original));
+  const derived = formIntakeUnit(form);
+  const [selected, setSelected] = useState(intake?.unit ?? "");
+  const [override, setOverride] = useState(!!intake && intake.unit !== formIntakeUnit(original));
+  const intakeUnit = override || !derived ? selected : derived;
+  const mismatch = derived && intakeUnit && derived !== intakeUnit;
+  const [balance, setBalance] = useState("");
+  function changeForm(next: string) {
+    // A filled draft is also a prescription. Keep its unit until explicitly changed.
+    if (intakeUnit && (amount || balance || override || manual || existingUnit)) {
+      setSelected(intakeUnit);
+      setOverride(intakeUnit !== formIntakeUnit(next));
+    }
+    setForm(next);
+  }
   const [manual, setManual] = useState(existingUnit !== undefined && intake?.stockMode !== "same");
-  const [stockUnit, setStockUnit] = useState<StockUnit>(existingUnit ?? "unidade");
+  const [stockUnit, setStockUnit] = useState<StockUnit | "">(existingUnit ?? "");
   const [loss, setLoss] = useState(String(medication?.stockPerDose ?? ""));
   const [recordIntake, setRecordIntake] = useState(!medication || !!intake);
   const match = matchingStockUnit(intakeUnit);
@@ -68,7 +84,7 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
   const keepPending = unconfigured && section === "posology" && !recordIntake;
   const confirmed = same ? amount : loss;
   const countForm = same && unit === "unidade";
-  const stockLabel = unit === "ml" ? "mL" : unitLabel(unit);
+  const stockLabel = !unit ? "selecione a unidade" : unit === "ml" ? "mL" : unitLabel(unit);
   const consumptionLabel = countForm ? intakeUnit + (Number(confirmed) > 1 ? "s" : "") : stockLabel;
 
   return (
@@ -80,14 +96,39 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
           {(!section || section === "form") && (
             <div className="field-group">
               <label htmlFor={id + "-form"}>Forma farmacêutica</label>
-              <Input
+              <select
                 id={id + "-form"}
-                name="productForm"
-                defaultValue={medication?.productForm}
-                maxLength={60}
-                placeholder="Ex.: comprimido, solução"
+                name={custom ? undefined : "productForm"}
                 required={!existingUnit}
-              />
+                value={custom ? "custom" : form}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCustom(value === "custom");
+                  changeForm(value === "custom" ? "" : value);
+                }}
+              >
+                <option value="">{existingUnit ? "Não informada" : "Selecione"}</option>
+                {PRODUCT_FORMS.map((value) => <option key={value}>{value}</option>)}
+                <option value="custom">Outra forma</option>
+              </select>
+              {custom && (
+                <Input aria-label="Forma personalizada" name="productForm" required maxLength={60}
+                  value={form} onChange={(event) => changeForm(event.target.value)} />
+              )}
+              {medication && existingUnit && form !== original && (
+                <div className="grid gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+                  <p role="status">
+                    {mismatch && "A unidade registrada difere da forma escolhida. "}
+                    {intakeLabel(medication) || "Tomada não registrada"} · Estoque em {unitLabel(existingUnit, "long")}.
+                    {medication.stockPerDose !== undefined && <> Desconto de {formatQuantity(medication.stockPerDose, existingUnit)} {unitLabel(existingUnit)} por tomada.</>}
+                    {" "}Para alterar esses valores, edite Posologia ou Estoque por dose.
+                  </p>
+                  <label key={form} className="flex items-start gap-2">
+                    <input type="checkbox" required name="confirmForm" value="true" className="size-5 shrink-0 accent-primary" />
+                    Confirmo a troca de forma mantendo a tomada e o desconto registrados.
+                  </label>
+                </div>
+              )}
             </div>
           )}
           {(!section || section === "dosage") && <MedicationDosageFields medication={medication} />}
@@ -114,34 +155,49 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
                 </div>
               )}
               {recordIntake && (
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-end gap-3">
-                  <div className="field-group">
-                    <label htmlFor={id + "-amount"}>Quantidade por tomada</label>
-                    <Input
-                      id={id + "-amount"}
-                      name="intakeAmount"
-                      {...amountProps}
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
+                <div className="grid gap-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-end gap-3">
+                    <div className="field-group">
+                      <label htmlFor={id + "-amount"}>Quantidade por tomada</label>
+                      <Input id={id + "-amount"} name="intakeAmount" {...amountProps}
+                        aria-describedby={derived && !override ? id + "-suffix" : undefined}
+                        value={amount} onChange={(event) => setAmount(event.target.value)} />
+                    </div>
+                    {derived && !override ? (
+                      <div id={id + "-suffix"} className="flex min-h-12 items-center font-semibold">
+                        {derived}{Number(amount) > 1 ? "s" : ""}
+                        <input type="hidden" name="intakeUnit" value={derived} />
+                      </div>
+                    ) : (
+                      <div className="field-group">
+                        <label htmlFor={id + "-unit"}>Unidade de administração</label>
+                        <select id={id + "-unit"} name="intakeUnit" required value={intakeUnit}
+                          onChange={(event) => setSelected(event.target.value)}>
+                          <option value="" disabled>Selecione</option>
+                          {INTAKE_UNITS.map((value) => <option key={value}>{value}</option>)}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                  <div className="field-group">
-                    <label htmlFor={id + "-unit"}>Unidade de administração</label>
-                    <select
-                      id={id + "-unit"}
-                      name="intakeUnit"
-                      required
-                      value={intakeUnit}
-                      onChange={(e) => setIntakeUnit(e.target.value)}
-                    >
-                      <option value="" disabled>
-                        Selecione
-                      </option>
-                      {INTAKE_UNITS.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </div>
+                  {derived && (
+                    <label className="flex min-h-11 items-center gap-2 text-sm">
+                      <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={override}
+                        onChange={(event) => {
+                          setSelected("");
+                          setOverride(event.target.checked);
+                        }} />
+                      Usar unidade diferente de {derived}
+                    </label>
+                  )}
+                  {mismatch && <p role="status" className="text-sm text-amber-900">
+                    A unidade de administração difere da forma {form}. Confira a prescrição e o desconto de estoque.
+                  </p>}
+                  {intake && intakeUnit && intakeUnit !== intake.unit && (
+                    <label key={intakeUnit} className="flex items-start gap-2 text-sm text-amber-950">
+                      <input type="checkbox" required className="size-5 shrink-0 accent-primary" />
+                      Confirmo a troca de {intake.unit} para {intakeUnit} e revisei o desconto por tomada.
+                    </label>
+                  )}
                 </div>
               )}
             </>
@@ -193,10 +249,11 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
                       <label htmlFor={id + "-stock"}>Unidade de estoque</label>
                       <select
                         id={id + "-stock"}
-                        name="unit"
+                        name="unit" required
                         value={stockUnit}
                         onChange={(e) => setStockUnit(e.target.value as StockUnit)}
                       >
+                        <option value="" disabled>Selecione</option>
                         {MEDICATION_STOCK_UNITS.map((value) => (
                           <option key={value} value={value}>
                             {unitLabel(value, "long")}
@@ -217,7 +274,7 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
                   </div>
                 </>
               )}
-              {unitChanged && (
+              {unitChanged && unit && (
                 <label key={unit} className="flex gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
                   <input type="checkbox" required className="size-5 shrink-0 accent-primary" />
                   Confirmo a troca de {unitLabel(existingUnit)} para {unitLabel(unit)}. Entradas anteriores não serão
@@ -227,7 +284,7 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
               <div role="status" className="rounded-xl bg-secondary p-3 text-sm leading-relaxed text-secondary-foreground">
                 {frequency === "free" ? (
                   "Uso livre, sem desconto automático ou previsão de reposição."
-                ) : Number(confirmed) > 0 ? (
+                ) : unit && Number(confirmed) > 0 ? (
                   <>
                     Desconto estimado de{" "}
                     <strong>
@@ -246,14 +303,15 @@ export function MedicationFields({ medication, existingUnit, disabled, section, 
                     <span className="optional-label">opcional</span>
                   </label>
                   <Input
-                    key={unit}
+                    value={balance}
+                    onChange={(event) => setBalance(event.target.value)}
                     id={id + "-balance"}
                     name="initialStock"
                     type="number"
                     inputMode="decimal"
                     min="0"
                     max="999999999"
-                    step={isCountUnit(unit) ? 1 : 0.001}
+                    step={unit && isCountUnit(unit) ? 1 : 0.001}
                   />
                   <p className="field-hint">Salvo como ajuste de agora. Sem saldo, a previsão aguarda uma entrada.</p>
                 </div>

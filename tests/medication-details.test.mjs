@@ -315,3 +315,51 @@ test("manual loss is never presented as the administered amount in agenda detail
   assert.match(html, /0,5 comprimido por tomada/);
   assert.match(html, /Desconto manual/);
 });
+
+const renderEditor = (productForm, unit, section = "posology") => renderToStaticMarkup(createElement(ItemForm, {
+  item: { ...item, medication: { ...item.medication, productForm, intake: { amount: 0.5, unit, stockMode: "same" } } },
+  section,
+}));
+
+test("creation offers structured and custom forms with no suggested intake or regimen", () => {
+  const html = renderToStaticMarkup(createElement(ItemForm, { kind: "medicamento" }));
+  assert.match(html, /<select[^>]*name="productForm"[^>]*required/);
+  assert.match(html, /Outra forma/);
+  for (const field of ["intakeUnit", "posologyType", "periodType", "dosageUnit", "unit"]) {
+    assert.match(html, new RegExp('<select[^>]*name="' + field + '"[^>]*required[^>]*><option[^>]*value=""[^>]*selected'));
+  }
+});
+
+test("association editors use a suffix for exact equivalents and allow a prescribed exception", () => {
+  for (const [productForm, unit] of [["Comprimido", "comprimido"], ["CÁPSULAS", "cápsula"], ["capsula", "cápsula"]]) {
+    for (const section of ["posology", "stock"]) {
+      const html = renderEditor(productForm, unit, section);
+      assert.match(html, new RegExp('<input type="hidden" name="intakeUnit" value="' + unit + '"'));
+      assert.doesNotMatch(html, /<select[^>]*name="intakeUnit"/);
+      assert.match(html, /Usar unidade diferente/);
+      assert.match(html, /name="intakeAmount"[^>]*value="0.5"/);
+    }
+  }
+});
+
+test("ambiguous, absent and custom forms never infer an administration unit", () => {
+  for (const value of [undefined, "Solução", "comprimido ou solução", "Mistura especial"]) {
+    assert.match(renderEditor(value, "mL"), /<select[^>]*name="intakeUnit".*?<option[^>]*selected="">mL</);
+  }
+  const html = renderEditor("Cápsula", "comprimido");
+  assert.match(html, /difere da forma/);
+  assert.match(html, /<option[^>]*selected="">comprimido</);
+});
+
+test("form changes require confirmation and preserve fractional intake, discard and association", () => {
+  const intake = { amount: 0.25, unit: "comprimido", stockMode: "manual" };
+  const medication = { ...item.medication, productForm: "  Comprimido XR  ", intake };
+  const record = { ...item, medication };
+  assert.deepEqual(parse("name", { name: "Outro nome" }, record).medication, medication);
+  assert.match(renderEditor(medication.productForm, intake.unit, "form"), /value="  Comprimido XR  "/);
+  const change = { productForm: "Cápsula", unit: "ml", stockMode: "same", intakeUnit: "cápsula" };
+  assert.match(parseCatalogForm(medicationEditFormData(record, "form", form(change))).error, /Confirme/);
+  const saved = parse("form", { ...change, confirmForm: "true" }, record);
+  assert.equal(saved.unit, item.unit);
+  assert.deepEqual(saved.medication, { ...medication, productForm: change.productForm });
+});

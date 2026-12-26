@@ -5,7 +5,7 @@ export type MedicationEditSection = "name" | "form" | "names" | "specialControl"
 
 const sectionFields: Record<MedicationEditSection, string[]> = {
   name: ["name"],
-  form: ["productForm"],
+  form: ["productForm", "confirmForm"],
   names: ["otherNames"],
   specialControl: ["requiresSpecialControl"],
   posology: ["posologyType", "timesPerDay", "doseTimes", "daysOfWeek", "posologyNotes", "posologyInstructions"],
