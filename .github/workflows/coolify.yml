@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - ops/coolify-native-deploy
 
 permissions:
   contents: read
@@ -20,3 +21,38 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run lint
+      - run: python3 .coolify/test_dispatch.py
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+
+  coolify:
+    name: Queue the checked commit in Coolify
+    needs: checks
+    if: ${{ github.repository == 'rjborba/zezinho' && (github.ref == 'refs/heads/ops/coolify-native-deploy' || (github.ref == 'refs/heads/main' && vars.COOLIFY_PRODUCTION_APPLICATION != '')) }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'coolify-production' || 'coolify-staging' }}
+    timeout-minutes: 5
+    concurrency:
+      group: coolify-${{ github.ref }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Skip superseded commits
+        id: revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            printf 'current=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'Skipped: this revision is no longer the branch head.\n'
+          fi
+      - name: Send signed deploy
+        if: ${{ steps.revision.outputs.current == 'true' }}
+        env:
+          COOLIFY_APPLICATION: ${{ github.ref == 'refs/heads/main' && vars.COOLIFY_PRODUCTION_APPLICATION || '2zjlmzia8hglveyxsdvit1rk' }}
+          COOLIFY_WEBHOOK_SECRET: ${{ secrets.COOLIFY_WEBHOOK_SECRET }}
+        run: python3 .coolify/dispatch.py
