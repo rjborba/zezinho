@@ -26,6 +26,7 @@ import { Modal } from "@/components/modal";
 import type { EditableItem } from "@/components/item-row";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
 import { useCurrentTime } from "@/lib/use-current-time";
+import { medicationStockPerDose } from "@/lib/medication-stock";
 import { calendarDateLabel, calendarNow } from "@/lib/medication-calendar";
 import {
   dosageLabel,
@@ -70,13 +71,17 @@ export function MedicationDetailsDialog({
   const posology = medication?.posology;
   const tablet = medication && isTablet(medication);
   const derived = formIntakeUnit(medication?.productForm ?? "");
+  const registeredDiscount = tablet && medication.stockPerDose !== undefined
+    && (medication.intake?.stockMode === "manual" || !medicationStockPerDose(medication, item.unit))
+    ? medication.stockPerDose
+    : undefined;
 
   function finishEditing(result = "") {
     const previous = editing;
     setEditing(null);
     setMessage(result);
     requestAnimationFrame(() => {
-      if (previous) buttons.current[previous]?.focus();
+      if (previous) (buttons.current[previous] ?? buttons.current.form)?.focus();
     });
   }
 
@@ -266,15 +271,12 @@ export function MedicationDetailsDialog({
                     </p>
                   )}
                   {note && <p className={detailNote}>{note}</p>}
-                  {section === "posology" &&
-                    tablet &&
-                    medication?.intake?.stockMode === "manual" &&
-                    medication.stockPerDose !== undefined && (
-                      <p className={detailNote}>
-                        Desconto manual de {formatQuantity(medication.stockPerDose, item.unit)} {unitLabel(item.unit)}{" "}
-                        por tomada.
-                      </p>
-                    )}
+                  {section === "posology" && registeredDiscount !== undefined && (
+                    <p className={detailNote}>
+                      Desconto {medication?.intake?.stockMode === "manual" ? "manual" : "registrado"} de{" "}
+                      {formatQuantity(registeredDiscount, item.unit)} {unitLabel(item.unit)} por tomada.
+                    </p>
+                  )}
                   {section === "posology" &&
                     posology &&
                     (posology.type === "free" ? (
@@ -294,6 +296,7 @@ export function MedicationDetailsDialog({
                             ))}
                           </div>
                         )}
+                        {!posology.times && <p className={detailNote}>Horários não informados.</p>}
                         {posology.type === "weekly" && (
                           <p className={detailNote}>
                             {WEEKDAYS.filter((day) => posology.daysOfWeek.includes(day.value))

@@ -29,6 +29,10 @@ export function MedicationScheduleFields({
   );
   const frequency = Number(timesPerDay);
   const doseCount = Number.isInteger(frequency) && frequency >= 1 && frequency <= 99 ? frequency : 0;
+  const original = medication?.posology;
+  const keepsUnspecifiedTimes = section === "posology" && original && original.type !== "free"
+    && original.type === posologyType && original.times === undefined && original.timesPerDay === doseCount
+    && !doseTimes.some(Boolean);
   const [daysOfWeek, setDaysOfWeek] = useState(
     medication?.posology.type === "weekly" ? medication.posology.daysOfWeek : [],
   );
@@ -155,13 +159,15 @@ export function MedicationScheduleFields({
                               return next;
                             });
                           }}
-                          required
+                          required={!keepsUnspecifiedTimes}
                         />
                       </Field>
                     ))}
                   </div>
                   <FieldDescription>
-                    {posologyType === "weekly"
+                    {keepsUnspecifiedTimes
+                      ? "Os horários podem ficar em branco como no cadastro atual. Preencha todas as tomadas para definir horários."
+                      : posologyType === "weekly"
                       ? "Estes horários valem para os dias da semana selecionados."
                       : "Escolha um horário para cada tomada diária."}
                   </FieldDescription>

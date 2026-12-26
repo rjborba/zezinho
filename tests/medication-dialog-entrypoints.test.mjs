@@ -19,7 +19,7 @@ function fixture() {
   const modules = new Map();
   const state = [];
   let index = 0;
-  const react = { ...require("react"), useEffect() {}, useRef: (current) => ({ current }), useState(initial) {
+  const react = { ...require("react"), useEffect() {}, useId: () => "test-field", useRef: (current) => ({ current }), useState(initial) {
     const key = index++;
     if (!(key in state)) state[key] = typeof initial === "function" ? initial() : initial;
     return [state[key], (value) => { state[key] = typeof value === "function" ? value(state[key]) : value; }];
@@ -34,6 +34,7 @@ function fixture() {
     runInThisContext(`(function(require,module,exports){${compiled}\n})`)((name) => {
       if (name === "react") return react;
       if (name === "next/link") return { default: () => null };
+      if (name === "@/app/actions") return { setItemArchivedAction() {} };
       if (name === "@/components/medication-details-dialog") return { MedicationDetailsDialog };
       if (name === "@/components/scheduled-entry-refresh") return { ScheduledEntryRefresh };
       if (name === "@/lib/use-current-time") return { useCurrentTime: () => Date.parse("2026-10-27T12:00:00-03:00") };
@@ -52,6 +53,22 @@ function nodes(node) {
   if (!node || typeof node !== "object") return [];
   return [node, ...nodes(node.props?.children)];
 }
+
+test("catalog opens the shared dialog with the latest record, including archived medications", () => {
+  for (const archivedAt of [null, "2026-10-27T12:00:00Z"]) {
+    const f = fixture();
+    const { ItemRow } = f.load("components/item-row.tsx");
+    const record = { ...item, archivedAt };
+    const render = (current) => nodes(f.render(ItemRow, { item: current, disabled: true }));
+    render(record).find((node) => node.props?.["aria-label"] === "Ver detalhes de Medicamento").props.onClick();
+    const updated = { ...record, medication: { ...medication, productForm: "Comprimido" } };
+    const dialog = render(updated).find((node) => node.type === f.MedicationDetailsDialog);
+    assert.equal(dialog.props.item, updated);
+    assert.equal(dialog.props.disabled, true);
+    dialog.props.onClose();
+    assert.ok(!render(updated).some((node) => node.type === f.MedicationDetailsDialog));
+  }
+});
 
 test("Home name and balance open the shared dialog using the current complete inventory record", () => {
   const f = fixture();
@@ -106,4 +123,18 @@ test("agenda passes the stock history and refreshes when scheduled entries activ
   assert.equal(calendar.props.items[0], item);
   assert.equal(calendar.props.items[0].medicationHistory, item.medicationHistory);
   assert.equal(content.find((node) => node.type === f.ScheduledEntryRefresh).props.at, "2026-10-28T03:00:00Z");
+});
+
+test("turning off an existing association keeps the first concentration and confirms removal of the rest", () => {
+  const f = fixture();
+  const { MedicationDosageFields } = f.load("components/medication-dosage-fields.tsx");
+  const combination = { ...medication, dosage: { components: [
+    { ingredient: "Alfa", amount: 10, unit: "mg" },
+    { ingredient: "Beta", amount: 2, unit: "mg" },
+  ] } };
+  const render = () => nodes(f.render(MedicationDosageFields, { medication: combination, tablet: true }));
+  render().find((node) => node.props?.name === "association").props.onChange({ target: { checked: false } });
+  const fields = render();
+  assert.deepEqual(fields.filter((node) => node.props?.name === "dosageAmount").map((node) => node.props.value), ["10"]);
+  assert.equal(fields.find((node) => node.props?.name === "confirmRemoval").props.required, true);
 });

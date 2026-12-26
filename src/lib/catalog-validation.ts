@@ -48,6 +48,18 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (namesError) return { error: namesError };
   if (otherNamesValues.join("\n").length > 1000) return { error: "Use até 1.000 caracteres nos nomes comerciais." };
 
+  let previous: MedicationDetails | undefined;
+  if (formData.has("previousMedication")) {
+    try {
+      previous = JSON.parse(field("previousMedication"));
+      if (!previous || typeof previous !== "object" || field("previousUnit") !== unit
+        || (previous.productForm !== undefined && typeof previous.productForm !== "string")
+        || (previous.dosage && !Array.isArray(dosageComponents(previous)))) throw new Error();
+    } catch {
+      return { error: "Cadastro inválido. Atualize a página e tente novamente." };
+    }
+  }
+  const section = field("section");
   const posologyType = field("posologyType");
   let posology: MedicationDetails["posology"];
   if (posologyType === "free") {
@@ -59,7 +71,11 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
     const notes = field("posologyNotes");
     if (!Number.isInteger(timesPerDay) || timesPerDay < 1 || timesPerDay > 99) return { error: "Informe a frequência por dia, de 1 a 99 vezes." };
     const times = formData.getAll("doseTimes").map((time) => String(time).trim());
-    const missingTimes = preserveMissingTimes && times.length === 0;
+    const previousSchedule = previous?.posology;
+    const keepsUnspecifiedTimes = section === "posology" && previousSchedule?.type === posologyType
+      && previousSchedule.times === undefined && previousSchedule.timesPerDay === timesPerDay
+      && times.every((time) => time === "");
+    const missingTimes = (preserveMissingTimes && times.length === 0) || keepsUnspecifiedTimes;
     if (!missingTimes && (times.length !== timesPerDay || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
       return { error: "Informe um horário válido para cada dose." };
     }
@@ -95,18 +111,6 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   }
 
   const rawForm = String(formData.get("productForm") ?? "");
-  let previous: MedicationDetails | undefined;
-  if (formData.has("previousMedication")) {
-    try {
-      previous = JSON.parse(field("previousMedication"));
-      if (!previous || typeof previous !== "object" || field("previousUnit") !== unit
-        || (previous.productForm !== undefined && typeof previous.productForm !== "string")
-        || (previous.dosage && !Array.isArray(dosageComponents(previous)))) throw new Error();
-    } catch {
-      return { error: "Cadastro inválido. Atualize a página e tente novamente." };
-    }
-  }
-  const section = field("section");
   const unchanged = rawForm === (previous?.productForm ?? "");
   if (previous && !unchanged && (section !== "form" || field("confirmForm") !== "true")) {
     return { error: "Confirme a troca de forma mantendo a tomada e o estoque registrados." };
@@ -165,8 +169,15 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
       }
       components.push({ ...(ingredient ? { ingredient } : {}), amount, unit: dosageUnit });
     }
-    if (components.length) medication.dosage = { components };
-    else delete medication.dosage;
+    const sameDosage = components.length === original.length && components.every((component, index) => {
+      const old = original[index];
+      return component.amount === old.amount && component.unit === old.unit
+        && (component.ingredient ?? "") === (old.ingredient ?? "").trim().replace(/\s+/g, " ");
+    });
+    if (!sameDosage) {
+      if (components.length) medication.dosage = { components };
+      else delete medication.dosage;
+    }
   }
 
   const submitted = ["intakeAmount", "intakeUnit", "stockMode", "stockPerDose"].some(key => formData.has(key));
@@ -189,6 +200,11 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
     const loss = Number(rawStock.replace(",", "."));
     if (manual) {
       if (!validAmount(loss)) return { error: "Informe o desconto total por tomada, incluindo perdas." };
+      const unchangedDiscount = previous?.intake?.stockMode === "manual" && previous.intake.unit === "comprimido"
+        && previous.intake.amount === amount && previous.stockPerDose === loss;
+      if (unit === "unidade" && loss < amount && !unchangedDiscount) {
+        return { error: "O desconto total não pode ser menor que a quantidade por tomada." };
+      }
       medication.stockPerDose = loss;
     } else {
       if (unit !== "unidade" || (rawStock && (mode !== "same" || loss !== amount))) {

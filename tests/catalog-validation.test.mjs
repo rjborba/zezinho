@@ -245,11 +245,11 @@ test("legacy dosage stays readable and can be edited into a single-component rec
   assert.equal(dosageLabel(medication), "0,125 mg/dose");
   const data = loadSource("medication-edit-form").medicationEditFormData(
     { id: "id", name: "Teste", kind: "medicamento", unit: "unidade", medication, requiresSpecialControl: false },
-    "dosage", medicationForm({ dosageIngredient: "", dosageAmount: "0.125", dosageUnit: "mg/dose", customDosageUnit: "" }),
+    "dosage", medicationForm({ dosageIngredient: "", dosageAmount: "0.25", dosageUnit: "mg/dose", customDosageUnit: "" }),
   );
   const edited = parseCatalogForm(data).data.medication;
-  assert.deepEqual(edited.dosage, { components: [{ amount: 0.125, unit: "mg/dose" }] });
-  assert.equal(dosageLabel(edited), dosageLabel(medication));
+  assert.deepEqual(edited.dosage, { components: [{ amount: 0.25, unit: "mg/dose" }] });
+  assert.equal(dosageLabel(edited), "0,25 mg/dose");
 });
 
 const tablet = { productForm: "Comprimido", intakeAmount: "0,5", intakeUnit: "comprimido", stockMode: "same", stockPerDose: [] };

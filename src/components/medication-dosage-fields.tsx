@@ -33,10 +33,8 @@ export function MedicationDosageFields({
   const nextId = useRef(components.length);
   const [multiple, setMultiple] = useState(original.length > 1);
   const [simple, setSimple] = useState(original.length === 1);
-  const [removed, setRemoved] = useState(false);
   const visible = multiple ? components : simple ? components.slice(0, 1) : [];
-  const hidden = components.slice(visible.length);
-  const needsConfirm = removed || hidden.some((entry) => entry.amount || entry.ingredient || entry.unit);
+  const needsConfirm = original.some((_, index) => !visible.some((entry) => entry.id === index));
   if (!tablet && !original.length) return null;
 
   function addComponent() {
@@ -58,6 +56,7 @@ export function MedicationDosageFields({
             onChange={(event) => {
               setMultiple(event.target.checked);
               if (event.target.checked && components.length === 1) addComponent();
+              if (!event.target.checked && (original.length || components[0]?.amount)) setSimple(true);
             }}
           />
           Tem mais de um princípio ativo?
@@ -148,10 +147,7 @@ export function MedicationDosageFields({
                 variant="secondary"
                 type="button"
                 aria-label={`Remover componente ${index + 1}`}
-                onClick={() => {
-                  setRemoved(true);
-                  setComponents((current) => current.filter((entry) => entry.id !== component.id));
-                }}
+                onClick={() => setComponents((current) => current.filter((entry) => entry.id !== component.id))}
               >
                 <Trash2 aria-hidden="true" size={16} /> Remover componente
               </Button>
