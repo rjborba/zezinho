@@ -79,10 +79,11 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
                 </h3>
                 {item.medication && <MedicationCommercialNames medication={item.medication} />}
                 {item.medication &&
+                  item.unit === "unidade" &&
                   isTablet(item.medication) &&
                   !medicationStockPerDose(item.medication, item.unit) && (
                     <span className="mt-1 block text-sm font-semibold text-amber-900">
-                      Confirme a quantidade por tomada
+                      Quantidade por tomada não informada
                     </span>
                   )}
               </div>

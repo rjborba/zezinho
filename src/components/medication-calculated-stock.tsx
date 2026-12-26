@@ -40,7 +40,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
   const referenceAt = estimated ? estimate.referenceAt : (item.stockReferenceAt ?? item.lastRestockedAt);
   const scheduled = item.scheduledStockAdjustment;
   const posology = item.medication?.posology;
-  const stockPerDose = medicationStockPerDose(item.medication, item.unit)?.quantity;
+  const quantityPerDose = medicationStockPerDose(item.medication, item.unit)?.quantity;
   const deadline =
     estimated && !estimate.exhausted
       ? forecast?.status === "estimated"
@@ -164,12 +164,12 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
                 </dd>
               </div>
             )}
-            {estimated && stockPerDose !== undefined && posology?.type === "daily" && (
+            {estimated && quantityPerDose !== undefined && posology?.type === "daily" && (
               <div>
                 <dt>Consumo diário cadastrado</dt>
                 <dd>
-                  {formatQuantity(stockPerDose * posology.timesPerDay, item.unit)} {unitLabel(item.unit)}/dia ·{" "}
-                  {formatQuantity(stockPerDose, item.unit)} por tomada
+                  {formatQuantity(quantityPerDose * posology.timesPerDay, item.unit)} {unitLabel(item.unit)}/dia ·{" "}
+                  {formatQuantity(quantityPerDose, item.unit)} por tomada
                 </dd>
               </div>
             )}

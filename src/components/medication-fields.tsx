@@ -8,10 +8,9 @@ import { Clock3, Pill, type LucideIcon } from "lucide-react";
 import { MedicationDosageFields } from "@/components/medication-dosage-fields";
 import { MedicationScheduleFields } from "@/components/medication-schedule-fields";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
-import { formIntakeUnit, intakeLabel, isTablet, PRODUCT_FORMS } from "@/lib/medications";
+import { formIntakeUnit, intakeLabel, isTablet, PRODUCT_FORMS, validAmount } from "@/lib/medications";
 import { MEDICATION_STOCK_UNITS, type MedicationDetails, type StockUnit } from "@/lib/types";
-import { medicationStockPerDose } from "@/lib/medication-stock";
-import { formatQuantity, unitLabel } from "@/lib/units";
+import { unitLabel } from "@/lib/units";
 
 function FormSection({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
   return (
@@ -46,7 +45,6 @@ const amountProps = {
   max: "999999999",
   step: "0.001",
   inputMode: "decimal",
-  required: true,
 } as const;
 
 export function MedicationFields({
@@ -63,33 +61,20 @@ export function MedicationFields({
     medication?.posology.type ?? "",
   );
   const [manualUnit, setManualUnit] = useState("");
-  const [amount, setAmount] = useState(intake?.unit === "comprimido" ? String(intake.amount) : "");
+  const existingAmount = intake?.unit === "comprimido" && validAmount(intake.amount) ? intake.amount : undefined;
+  const [amount, setAmount] = useState(existingAmount?.toString() ?? "");
   const original = medication?.productForm ?? "";
   const [form, setForm] = useState(original);
   const [custom, setCustom] = useState(!!original && !PRODUCT_FORMS.includes(original));
   const tablet = isTablet({ productForm: form, intake });
   const derived = formIntakeUnit(form);
   const mismatch = intake && derived && derived !== intake.unit;
-  const pending = !!medication && (!existingUnit || !medicationStockPerDose(medication, existingUnit));
-  const [review, setReview] = useState(false);
-  const [manual, setManual] = useState(
-    intake?.stockMode === "manual" ||
-      (!!existingUnit && existingUnit !== "unidade") ||
-      (pending && medication?.stockPerDose !== undefined),
-  );
-  const [loss, setLoss] = useState(String(medication?.stockPerDose ?? ""));
   const showProduct = !section || ["name", "form", "dosage", "names", "specialControl"].includes(section);
   const showSchedule = !section || ["posology", "route", "period"].includes(section);
   const unit = existingUnit ?? "unidade";
   const mapping = medication && (
     <p className="text-sm wrap-anywhere">
       {intakeLabel(medication) || "Tomada não registrada"} · Estoque em {unitLabel(unit, "long")}.
-      {medication.stockPerDose !== undefined && (
-        <>
-          {" "}
-          Desconto registrado de {formatQuantity(medication.stockPerDose, unit)} {unitLabel(unit)} por tomada.
-        </>
-      )}
     </p>
   );
 
@@ -133,10 +118,7 @@ export function MedicationFields({
                 <div className="grid gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
                   {mismatch && <p role="status">A unidade registrada difere da forma escolhida.</p>}
                   {mapping}
-                  <p>
-                    O saldo e o histórico serão mantidos sem conversão.{" "}
-                    {tablet ? "Revise a tomada em Posologia." : "O controle será manual em Entradas."}
-                  </p>
+                  <p>O saldo e o histórico serão mantidos sem conversão.</p>
                   <Label key={form} className="flex items-start gap-2">
                     <input
                       type="checkbox"
@@ -186,83 +168,18 @@ export function MedicationFields({
       {showSchedule && (
         <FormSection title="Posologia" icon={Clock3}>
           {tablet && (!section || section === "posology") && (
-            <>
-              {pending && (
-                <div className="grid gap-2 rounded-xl bg-secondary p-3">
-                  {mapping}
-                  <Label className="flex min-h-11 items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-5 shrink-0 accent-primary"
-                      name="confirmMapping"
-                      value="true"
-                      checked={review}
-                      onChange={(e) => setReview(e.target.checked)}
-                    />
-                    Revisar e confirmar a tomada em comprimidos e o desconto
-                  </Label>
-                  {!review && (
-                    <FieldDescription>
-                      Os valores registrados serão preservados sem cálculo automático.
-                    </FieldDescription>
-                  )}
-                </div>
-              )}
-              {(!pending || review) && (
-                <>
-                  <Field>
-                    <Label htmlFor={id + "-amount"}>Comprimidos por tomada</Label>
-                    <Input
-                      id={id + "-amount"}
-                      name="intakeAmount"
-                      {...amountProps}
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                    />
-                    <FieldDescription>Aceita frações, como 0,5 para meio comprimido.</FieldDescription>
-                  </Field>
-                  {unit === "unidade" && (
-                    <Label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                      <input
-                        type="checkbox"
-                        className="size-5 shrink-0 accent-primary"
-                        checked={manual}
-                        onChange={(e) => setManual(e.target.checked)}
-                      />
-                      Desconto diferente por perda ou descarte
-                    </Label>
-                  )}
-                  {manual && (
-                    <Field>
-                      <input type="hidden" name="stockMode" value="manual" />
-                      <Label htmlFor={id + "-loss"}>Desconto total por tomada ({unitLabel(unit, "long")})</Label>
-                      <Input
-                        id={id + "-loss"}
-                        name="stockPerDose"
-                        {...amountProps}
-                        value={loss}
-                        onChange={(e) => setLoss(e.target.value)}
-                      />
-                      <FieldDescription>
-                        Inclua a perda no total. O saldo permanece em {unitLabel(unit, "long")}.
-                      </FieldDescription>
-                    </Field>
-                  )}
-                  {!pending && intake?.stockMode === "manual" && !manual && (
-                    <Label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-5 shrink-0 accent-primary"
-                        name="confirmMapping"
-                        value="true"
-                        required
-                      />
-                      Confirmo a substituição do desconto de {loss} por {amount} por tomada.
-                    </Label>
-                  )}
-                </>
-              )}
-            </>
+            <Field>
+              <Label htmlFor={id + "-amount"}>Comprimidos por tomada</Label>
+              <Input
+                id={id + "-amount"}
+                name="intakeAmount"
+                {...amountProps}
+                required={!medication || existingAmount !== undefined}
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+              <FieldDescription>Aceita frações, como 0,5 para meio comprimido.</FieldDescription>
+            </Field>
           )}
           <MedicationScheduleFields
             medication={medication}

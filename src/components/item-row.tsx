@@ -122,8 +122,8 @@ export function ItemRow({ item, disabled = false }: { item: EditableItem; disabl
                 <Badge variant="secondary">{periodStatus(item.medication.period, calendarNow(now).date)}</Badge>
               )}
               {item.medication.intake && <span className="font-medium">{intakeLabel(item.medication)}</span>}
-              {isTablet(item.medication) && !medicationStockPerDose(item.medication, item.unit) && (
-                <span className="font-semibold text-amber-900">Confirme a quantidade por tomada</span>
+              {item.unit === "unidade" && isTablet(item.medication) && !medicationStockPerDose(item.medication, item.unit) && (
+                <span className="font-semibold text-amber-900">Quantidade por tomada não informada</span>
               )}
             </div>
           )}

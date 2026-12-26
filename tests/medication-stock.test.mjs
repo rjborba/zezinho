@@ -29,6 +29,7 @@ const { getMedicationRestockForecast: forecast, medicationStockPerDose } = loadS
 const { MedicationRestockStatus, MedicationRestockForecast } = loadSource("components/medication-restock-forecast.tsx");
 
 const today = new Date("2026-10-06T07:00:00-03:00");
+const tabletIntake = (amount) => ({ unit: "comprimido", amount });
 function stock(overrides = {}, medication = {}) {
   return {
     kind: "medicamento", unit: "unidade", total: 30, hasEntries: true,
@@ -36,8 +37,8 @@ function stock(overrides = {}, medication = {}) {
     medication: {
       posology: { type: "daily", timesPerDay: 2, times: ["08:00", "20:00"], notes: "" },
       dosage: { amount: 500, unit: "mg" }, administrationRoute: "oral", customRoute: "",
-      productForm: "Comprimido", intake: { unit: "comprimido", amount: medication.stockPerDose ?? 1, stockMode: "same" },
-      period: { type: "indefinite" }, stockPerDose: 1,
+      productForm: "Comprimido", intake: tabletIntake(1),
+      period: { type: "indefinite" },
       ...medication,
     },
     ...overrides,
@@ -105,25 +106,25 @@ test("future starts, inclusive end dates and completed periods avoid unnecessary
 });
 
 test("explicit quantities per dose, partial pills and count-based dosage do not confuse strength with stock", () => {
-  assert.equal(forecast(stock({ total: 20 }, { stockPerDose: 2 }), today).daysLeft, 4);
-  assert.equal(forecast(stock({ total: 5 }, { stockPerDose: 0.5 }), today).daysLeft, 4);
+  assert.equal(forecast(stock({ total: 20 }, { intake: tabletIntake(2) }), today).daysLeft, 4);
+  assert.equal(forecast(stock({ total: 5 }, { intake: tabletIntake(0.5) }), today).daysLeft, 4);
 });
 
 test("unconfigured legacy strengths never imply confirmed consumption", () => {
   for (const [unit, strength] of [["unidade", "mg"], ["unidade", "cápsulas"], ["ml", "ml"], ["gotas", "gotas"], ["g", "mg"], ["mg", "mg"]]) {
-    const record = stock({ unit }, { stockPerDose: undefined, dosage: { amount: 5, unit: strength } });
+    const record = stock({ unit }, { intake: undefined, dosage: { amount: 5, unit: strength } });
     assert.equal(medicationStockPerDose(record.medication, unit), null);
     assert.equal(forecast(record, today).status, "unavailable");
   }
-  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { stockPerDose: 0.1 }), today).status, "unavailable");
+  assert.equal(forecast(stock({ unit: "ml", total: 1 }, { intake: tabletIntake(0.1) }), today).status, "unavailable");
 });
 
 test("unknown concentration, free instructions and missing entries do not fabricate dates", () => {
   for (const unit of ["ml", "gotas", "mg/ml", "%", "mg/dose"]) {
-    assert.equal(forecast(stock({}, { stockPerDose: undefined, dosage: { amount: 5, unit } }), today).status, "unavailable");
+    assert.equal(forecast(stock({}, { intake: undefined, dosage: { amount: 5, unit } }), today).status, "unavailable");
   }
-  assert.equal(forecast(stock({ unit: "ml" }, { stockPerDose: undefined }), today).status, "unavailable");
-  assert.equal(forecast(stock({ unit: "gotas" }, { stockPerDose: undefined, dosage: { amount: 5, unit: "mg/ml" } }), today).status, "unavailable");
+  assert.equal(forecast(stock({ unit: "ml" }, { intake: undefined }), today).status, "unavailable");
+  assert.equal(forecast(stock({ unit: "gotas" }, { intake: undefined, dosage: { amount: 5, unit: "mg/ml" } }), today).status, "unavailable");
   assert.equal(forecast(stock({}, { posology: { type: "free", instructions: "Tomar quando necessário" } }), today).status, "unavailable");
   assert.equal(forecast(stock({ hasEntries: false, lastRestockedAt: null }), today).status, "unavailable");
   assert.equal(forecast(stock({ kind: "item", medication: null }), today), null);
@@ -139,18 +140,18 @@ test("combination strengths use only the explicit stock quantity per dose", () =
   assert.equal(result.daysLeft, 29);
   assert.equal(result.quantityPerDose, 1);
   assert.equal(result.assumedUnitPerDose, false);
-  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 2 }), today).daysLeft, 14);
-  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 0.5 }), today).daysLeft, 59);
+  assert.equal(forecast(stock({}, { ...combination, intake: tabletIntake(2) }), today).daysLeft, 14);
+  assert.equal(forecast(stock({}, { ...combination, intake: tabletIntake(0.5) }), today).daysLeft, 59);
   for (const unit of ["unidade", "mg", "g", "ml", "gotas"]) {
-    assert.equal(forecast(stock({ unit }, { ...combination, stockPerDose: undefined }), today).status, "unavailable", unit);
+    assert.equal(forecast(stock({ unit }, { ...combination, intake: undefined }), today).status, "unavailable", unit);
   }
-  assert.equal(forecast(stock({}, { ...combination, stockPerDose: 0 }), today).status, "unavailable");
+  assert.equal(forecast(stock({}, { ...combination, intake: tabletIntake(0) }), today).status, "unavailable");
 });
 
 test("single-component records handle missing stock consistently", () => {
   for (const [unit, amount, dosageUnit] of [["unidade", 500, "mg"], ["unidade", 2, "comprimidos"], ["ml", 5, "ml"], ["g", 500, "mg"]]) {
-    const legacy = stock({ unit }, { stockPerDose: undefined, dosage: { amount, unit: dosageUnit } });
-    const updated = stock({ unit }, { stockPerDose: undefined, dosage: { components: [{ amount, unit: dosageUnit }] } });
+    const legacy = stock({ unit }, { intake: undefined, dosage: { amount, unit: dosageUnit } });
+    const updated = stock({ unit }, { intake: undefined, dosage: { components: [{ amount, unit: dosageUnit }] } });
     assert.deepEqual(medicationStockPerDose(updated.medication, unit), medicationStockPerDose(legacy.medication, unit));
   }
 });
@@ -182,10 +183,10 @@ test("invalid or enormous input fails safely without looping across years", () =
   assert.equal(forecast(stock({ lastRestockedAt: "invalid" }), today).status, "unavailable");
   assert.equal(forecast(stock({ lastRestockedAt: "2026-10-07T07:00:00-03:00" }), today).status, "unavailable");
   assert.equal(forecast(stock(), new Date("invalid")).status, "unavailable");
-  assert.equal(forecast(stock({}, { stockPerDose: 0 }), today).status, "unavailable");
+  assert.equal(forecast(stock({}, { intake: tabletIntake(0) }), today).status, "unavailable");
   assert.equal(forecast(stock({}, { posology: { type: "weekly", timesPerDay: 2, daysOfWeek: [], notes: "" } }), today).status, "unavailable");
   assert.equal(forecast(stock({}, { posology: { type: "daily", timesPerDay: 2, times: ["24:00", "08:00"], notes: "" } }), today).status, "unavailable");
-  assert.equal(forecast(stock({ total: 999999999 }, { stockPerDose: 0.001 }), today).status, "unavailable");
+  assert.equal(forecast(stock({ total: 999999999 }, { intake: tabletIntake(0.001) }), today).status, "unavailable");
 });
 
 test("weekly skipping agrees with a simple dose-by-dose calendar reference", () => {
@@ -227,7 +228,7 @@ test("actual UI renders red at five days, clear text and no alert for covered pe
   const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));
   assert.match(covered, /Estoque suficiente para o período/);
   assert.doesNotMatch(covered, /data-urgent="true"/);
-  assert.match(render(forecast(stock({}, { stockPerDose: undefined }), today)), /Confirme a quantidade/);
+  assert.match(render(forecast(stock({}, { intake: undefined }), today)), /Informe a quantidade/);
   const free = render(forecast(stock({}, { posology: { type: "free", instructions: "Quando necessário" } }), today));
   assert.match(free, /Use uma posologia diária ou por dias da semana/);
   assert.doesNotMatch(free, /Comprar até|data-urgent="true"/);

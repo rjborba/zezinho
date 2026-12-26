@@ -21,6 +21,21 @@ begin
   if inventory_internal.medication_schedule(medication - 'stockPerDose', 'mg')->>'quantity' is not null then
     raise exception 'Strength must not become consumption';
   end if;
+  if (inventory_internal.medication_schedule(
+    medication || '{"stockPerDose":2,"stockReviewRequired":true,"intake":{"amount":1,"unit":"comprimido","stockMode":"manual"}}',
+    'unidade')->>'quantity')::numeric is distinct from 1 then
+    raise exception 'Obsolete stock metadata must not override or block the intake';
+  end if;
+  if (inventory_internal.medication_schedule(
+    medication || '{"stockPerDose":"invalid","intake":{"amount":0.125,"unit":"comprimido","stockMode":{}}}',
+    'unidade')->>'quantity')::numeric is distinct from 0.125 then
+    raise exception 'Fractional intake must work despite malformed legacy metadata';
+  end if;
+  if inventory_internal.medication_schedule(
+    medication || '{"intake":{"amount":0.5,"unit":"comprimido","stockMode":"manual"}}',
+    'ml')->>'quantity' is not null then
+    raise exception 'Tablet intake must not convert stock in mL';
+  end if;
   if has_function_privilege('anon','public.get_medication_stock_forecast(timestamptz)','execute')
     or has_function_privilege('authenticated','public.get_medication_stock_forecast(timestamptz)','execute')
     or has_schema_privilege('anon','inventory_internal','usage')
@@ -32,7 +47,8 @@ begin
     raise exception 'Forecast functions must not elevate caller privileges';
   end if;
 
-  insert into public.items(name,unit,kind,medication) values (prefix||'urgent','unidade','medicamento',medication) returning id into urgent_id;
+  insert into public.items(name,unit,kind,medication) values (prefix||'urgent','unidade','medicamento',
+    medication || '{"stockPerDose":2,"stockReviewRequired":true,"intake":{"amount":1,"unit":"comprimido","stockMode":"manual"}}') returning id into urgent_id;
   insert into public.items(name,unit,kind,medication) values (prefix||'later','unidade','medicamento',medication) returning id into later_id;
   insert into public.items(name,unit,kind,medication) values (prefix||'future','unidade','medicamento',medication) returning id into future_id;
   insert into public.items(name,unit,kind,medication,archived_at) values (prefix||'archived','unidade','medicamento',medication,now()) returning id into archived_id;

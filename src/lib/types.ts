@@ -14,11 +14,7 @@ export type DosageComponent = {
 export type MedicationDetails = {
   otherNames?: string[];
   productForm?: string;
-  // "tablet" uses amount alone. "same" retains a legacy mirror, "manual" an explicit loss.
-  // A stock mapping alone never supplies an administered amount.
-  intake?:
-    | { amount: number; unit: "comprimido"; stockMode: "tablet" }
-    | { amount: number; unit: string; stockMode: "same" | "manual" };
+  intake?: { amount: number; unit: string };
   posology:
     // Older medications may not have dose times until they are edited.
     | { type: "daily"; timesPerDay: number; times?: string[]; notes: string }
@@ -29,10 +25,6 @@ export type MedicationDetails = {
   period: { type: "indefinite" } | { type: "range"; startDate: string; endDate: string };
   // Accept existing records; new saves use components, including single strengths.
   dosage?: { amount: number; unit: string } | { components: DosageComponent[] };
-  // Only a legacy mapping or an explicit exception supplies a separate loss.
-  stockPerDose?: number;
-  // A form correction alone must never activate a previously conflicting mapping.
-  stockReviewRequired?: true;
 };
 
 export type InventoryItem = {

@@ -12,9 +12,10 @@ function load(path) {
   return result.exports;
 }
 const { getMedicationStockEstimate: estimate, getMedicationRestockForecast: forecast, medicationStockUrgency: urgency } = load("medication-stock");
+const tabletIntake = (amount) => ({ unit: "comprimido", amount });
 const regimen = (overrides = {}) => ({
-  productForm: "Comprimido", intake: { unit: "comprimido", amount: overrides.stockPerDose ?? 1, stockMode: "same" },
-  dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, administrationRoute: "oral", customRoute: "",
+  productForm: "Comprimido", intake: tabletIntake(1),
+  dosage: { amount: 400, unit: "mg" }, administrationRoute: "oral", customRoute: "",
   posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" }, ...overrides,
 });
 const version = (effectiveAt, medication, unit = "unidade") => ({ effectiveAt, medication, unit });
@@ -53,7 +54,7 @@ test("weekly schedules and inclusive treatment periods skip off days and stop co
 });
 
 test("missing per-dose amounts are not inferred from mg, PRN never auto-decrements and incomplete schedules stay explicit", () => {
-  for (const medication of [regimen({ stockPerDose: undefined }), regimen({ posology: { type: "free", instructions: "Se necessário" } }), regimen({ posology: { type: "daily", timesPerDay: 2, notes: "" } })]) {
+  for (const medication of [regimen({ intake: undefined }), regimen({ posology: { type: "free", instructions: "Se necessário" } }), regimen({ posology: { type: "daily", timesPerDay: 2, notes: "" } })]) {
     assert.equal(estimate(item({ medication, medicationHistory: [version(base, medication)] }), at("2026-10-27T23:59:00")).status, "unavailable");
   }
   assert.equal(estimate(item({ hasEntries: false }), at("2026-10-27T23:59:00")).status, "unavailable");
@@ -63,7 +64,7 @@ test("missing per-dose amounts are not inferred from mg, PRN never auto-decremen
 
 test("changes apply prospectively, including changed dose amounts and a change exactly at a dose time", () => {
   const changedAt = "2026-10-27T15:00:00-03:00";
-  const next = regimen({ stockPerDose: 2, posology: { type: "daily", timesPerDay: 1, times: ["18:00"], notes: "" } });
+  const next = regimen({ intake: tabletIntake(2), posology: { type: "daily", timesPerDay: 1, times: ["18:00"], notes: "" } });
   const record = item({ medication: next, medicationHistory: [version(changedAt, next), version(base, regimen())] });
   const before = JSON.stringify(record);
   const result = estimate(record, at("2026-10-27T21:00:00"));
@@ -72,7 +73,7 @@ test("changes apply prospectively, including changed dose amounts and a change e
   assert.equal(JSON.stringify(record), before);
   const boundary = item({ medication: next, medicationHistory: [version(base, regimen()), version("2026-10-27T10:00:00-03:00", next)] });
   assert.equal(estimate(boundary, at("2026-10-27T10:00:00")).remaining, 23); // old 10:00 no longer applies
-  const sameTime = regimen({ stockPerDose: 2 });
+  const sameTime = regimen({ intake: tabletIntake(2) });
   assert.equal(estimate(item({ medication: sameTime, medicationHistory: [version(base, regimen()), version("2026-10-27T10:00:00-03:00", sameTime)] }), at("2026-10-27T10:00:00")).remaining, 21);
 });
 
@@ -84,7 +85,7 @@ test("a new balance resets consumption while preserving prior regimen versions",
 
 test("unknown historical consumption and changed stock units require a fresh balance instead of a guess", () => {
   const changedAt = "2026-10-28T15:00:00-03:00";
-  const unknown = regimen({ stockPerDose: undefined });
+  const unknown = regimen({ intake: undefined });
   assert.equal(estimate(item({ medicationHistory: [version(base, unknown), version(changedAt, regimen())] }), at("2026-10-29T21:00:00")).status, "unavailable");
   const earlierConfirmation = "2026-10-27T09:00:00-03:00";
   assert.equal(estimate(item({ medicationHistory: [version(base, unknown), version(earlierConfirmation, regimen())] }), at("2026-10-27T21:00:00")).remaining, 21);
@@ -92,7 +93,7 @@ test("unknown historical consumption and changed stock units require a fresh bal
 });
 
 test("fractional doses remain fractional and exhausted stock clamps at zero without losing predicted consumption", () => {
-  const medication = regimen({ stockPerDose: 0.5 });
+  const medication = regimen({ intake: tabletIntake(0.5) });
   const record = item({ total: 1.5, medication, medicationHistory: [version(base, medication)] });
   assert.equal(estimate(record, at("2026-10-27T10:00:00")).remaining, 1);
   const result = estimate(record, at("2026-10-29T21:00:00"));
@@ -118,7 +119,7 @@ test("full-week arithmetic agrees with counting each dose across leap days and a
     const lower = at(`2028-02-${String(1 + seed % 25).padStart(2,"0")}T${seed % 2 ? "10:00:00" : "23:59:00"}`);
     const upper = new Date(lower.getTime() + (1 + seed * 11) * 86_400_000 + 6 * 3_600_000);
     const daysOfWeek = [seed % 7, (seed + 2) % 7, (seed + 5) % 7];
-    const medication = regimen({ stockPerDose: 0.5, posology: { type: "weekly", timesPerDay: 2, times: ["10:00", "21:00"], daysOfWeek, notes: "" } });
+    const medication = regimen({ intake: tabletIntake(0.5), posology: { type: "weekly", timesPerDay: 2, times: ["10:00", "21:00"], daysOfWeek, notes: "" } });
     const record = item({ total: 1000, stockReferenceAt: lower.toISOString(), medication, medicationHistory: undefined });
     let expected = 0;
     const date = new Date(lower.getTime() - 3 * 3_600_000).toISOString().slice(0,10);
@@ -153,7 +154,7 @@ test("today's scheduled closing adjustment projects current stock without counti
   assert.equal(JSON.stringify(record), before);
   assert.equal(estimate({ ...record, scheduledStockAdjustment: undefined }, at("2026-10-26T20:00:00")).status, "unavailable");
   assert.equal(estimate(record, at("2026-10-25T20:00:00")).status, "unavailable");
-  assert.equal(estimate({ ...record, medication: regimen({ stockPerDose: undefined }) }, at("2026-10-26T20:00:00")).status, "unavailable");
+  assert.equal(estimate({ ...record, medication: regimen({ intake: undefined }) }, at("2026-10-26T20:00:00")).status, "unavailable");
   assert.equal(estimate({ ...record, medicationHistory: [version("2026-10-26T21:00:00-03:00", regimen())] }, at("2026-10-26T20:00:00")).status, "unavailable");
 });
 
@@ -175,23 +176,39 @@ test("the refill deadline includes the next dose even a fraction of a second bef
   assert.equal(forecast(item({ total: 2 }), at("2026-10-27T10:00:00.000")).buyDate, "2026-10-28");
 });
 
-test("only a confirmed tablet intake can consume stock, including across history", () => {
+test("only a valid tablet intake can consume stock, including across history", () => {
   const intake = { unit: "comprimido", amount: 0.5, stockMode: "same" };
   const half = regimen({ productForm: undefined, stockPerDose: 0.5, intake, dosage: undefined });
   const now = at("2026-10-27T21:00:00");
   const record = (medication) => item({ medication, medicationHistory: [version(base, medication)] });
   assert.equal(estimate(record(half), now).remaining, 22);
-  assert.equal(estimate(record({ ...half, intake: { ...intake, stockMode: "manual" }, stockPerDose: 1 }), now).remaining, 21);
+  assert.equal(estimate(record({ ...half, intake: { ...intake, stockMode: "manual" }, stockPerDose: 1 }), now).remaining, 22);
   for (const changes of [
     { productForm: "Cápsula" }, { productForm: "Solução" }, { productForm: "comprimido ou solução" },
     { intake: undefined, dosage: { unit: "mg", amount: 500 } }, { productForm: "Comprimidos", intake: undefined },
     { productForm: "Comprimido", intake: { ...intake, unit: "mg" } }, { intake: { ...intake, amount: 0 } },
-    { stockPerDose: 1 }, { stockPerDose: undefined }, { stockReviewRequired: true },
   ]) {
     const medication = { ...half, ...changes };
     assert.equal(estimate(record(medication), now).status, "unavailable", JSON.stringify(changes));
     assert.notEqual(forecast({ ...record(medication), medicationHistory: undefined }, now)?.status, "estimated");
     assert.equal(estimate(item({ medication: half, medicationHistory: [version(base, medication),
       version("2026-10-27T15:00:00-03:00", half)] }), now).status, "unavailable");
+  }
+});
+
+
+test("current and historical tablet doses use intake alone despite obsolete stock metadata", () => {
+  const now = at("2026-10-27T21:00:00");
+  for (const amount of [1, 0.5, 0.125]) {
+    const legacy = regimen({ intake: { unit: "comprimido", amount, stockMode: "manual" },
+      stockPerDose: 2, stockReviewRequired: true });
+    const current = regimen({ intake: { unit: "comprimido", amount } });
+    const record = item({ medication: current, medicationHistory: [
+      version(base, legacy), version("2026-10-27T15:00:00-03:00", current),
+    ] });
+    assert.equal(estimate(record, now).remaining, 23 - 2 * amount);
+    assert.equal(forecast({ ...record, medication: legacy, medicationHistory: undefined }, now).quantityPerDose, amount);
+    assert.equal(estimate({ ...record, medication: legacy, unit: "ml" }, now).status, "unavailable");
+    assert.equal(estimate({ ...record, hasEntries: false }, now).status, "unavailable");
   }
 });

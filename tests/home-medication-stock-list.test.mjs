@@ -97,7 +97,7 @@ test("home shows a special-control badge only when the stored flag is true", () 
 });
 
 test("the compact balance shows live estimated units and opens an auditable reference without inferring missing doses", () => {
-  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, otherNames: ["Zovirax"], posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
+  const medication = { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1, otherNames: ["Zovirax"], posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ total: 23, stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
   try {
@@ -114,11 +114,11 @@ test("the compact balance shows live estimated units and opens an auditable refe
     assert.match(html, /Data de referência · Recife/);
     assert.match(html, /2 tomadas previstas/);
     assert.match(html, /Não confirma que as doses foram administradas/);
-    const missing = render([item({ ...record, medication: { ...medication, stockPerDose: undefined } })]);
-    assert.match(missing, /Confirme a quantidade por tomada/);
+    const missing = render([item({ ...record, medication: { ...medication, intake: undefined } })]);
+    assert.match(missing, /Quantidade por tomada não informada/);
     assert.doesNotMatch(missing, /estimadas|registradas/);
     const prn = { ...medication, posology: { type: "free", instructions: "Se necessário" } };
-    assert.match(render([item({ ...record, medication: prn, total: 4 })]), /Uso conforme necessidade: sem desconto automático/);
+    assert.match(render([item({ ...record, medication: prn, total: 4 })]), /Uso conforme necessidade: sem previsão automática/);
     openDetails = false;
     assert.match(render([item({ ...record, total: 1 })]), /estimado esgotado/);
     assert.match(render([item({ ...record, total: 1 })]), /<strong>0<\/strong>/);
@@ -136,7 +136,7 @@ test("Home identifies recorded balances as reference when no estimate is availab
 });
 
 test("home displays the current calculated balance, refill date and color band without opening details", () => {
-  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ stockReferenceAt: referenceAt, medication, medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
@@ -162,12 +162,12 @@ test("home displays the current calculated balance, refill date and color band w
     assert.match(exhausted, /Estoque estimado esgotado/);
     assert.match(exhausted, /Estoque esgotado</);
     uiNow = Date.parse("2026-10-27T09:00:00-03:00");
-    const partial = render([{ ...record, total: 1.5, medication: { ...medication, stockPerDose: 2 } }]);
+    const partial = render([{ ...record, total: 1.5, medication: { ...medication, intake: { amount: 2, unit: "comprimido" } } }]);
     assert.match(partial, /Estoque insuficiente</);
     assert.match(partial, /Estoque insuficiente para uma dose/);
     assert.doesNotMatch(partial, /Acaba em/);
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
-    const unknown = render([{ ...record, medication: { ...medication, stockPerDose: undefined } }]);
+    const unknown = render([{ ...record, medication: { ...medication, intake: undefined } }]);
     assert.match(unknown, /Previsão indisponível/);
     assert.doesNotMatch(unknown, /home-stock-coverage/);
     assert.match(unknown, /data-urgency="normal"/);
@@ -178,7 +178,7 @@ test("home displays the current calculated balance, refill date and color band w
 });
 
 test("scheduled closing balances calculate today's stock, with unconfirmed doses shown as scheduled instead of no entry", () => {
-  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 2, times: ["10:00", "21:00"], notes: "" }, period: { type: "indefinite" } };
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = item({ hasEntries: false, total: 0, lastRestockedAt: null, stockReferenceAt: null, medication,
@@ -195,7 +195,7 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     assert.match(render([record]), /Doses previstas até o saldo agendado/);
     assert.match(render([record]), /23 un\./);
     openDetails = false;
-    const unknown = render([{ ...record, medication: { ...medication, stockPerDose: undefined } }]);
+    const unknown = render([{ ...record, medication: { ...medication, intake: undefined } }]);
     assert.match(unknown, /saldo agendado/);
     assert.match(unknown, /23 un\./);
     assert.doesNotMatch(unknown, /sem entrada|<small>estimadas<\/small>/);
@@ -204,11 +204,11 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
 
 test("days of stock on home follow the dose quantity, daily frequency and weekly schedule", () => {
   const referenceAt = "2026-10-26T23:59:00-03:00";
-  const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+  const medication = { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
     posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" }, period: { type: "indefinite" } };
   const cases = [
     [medication, 5],
-    [{ ...medication, stockPerDose: 2 }, 2],
+    [{ ...medication, intake: { amount: 2, unit: "comprimido" } }, 2],
     [{ ...medication, posology: { ...medication.posology, timesPerDay: 2, times: ["10:00", "21:00"] } }, 2],
     [{ ...medication, posology: { ...medication.posology, type: "weekly", daysOfWeek: [1, 3, 5] } }, 13],
   ];
@@ -225,15 +225,15 @@ test("days of stock on home follow the dose quantity, daily frequency and weekly
 test("home sorts fewest remaining days first, preserving ties and putting unknown forecasts last", () => {
   const referenceAt = "2026-10-26T23:59:00-03:00";
   const record = (name, total, details = {}) => {
-    const medication = { intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
+    const medication = { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido", stockMode: "manual" }, dosage: { amount: 400, unit: "mg" }, stockPerDose: 1,
       posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" },
       period: { type: "indefinite" }, ...details };
     return item({ id: name, name, total, stockReferenceAt: referenceAt, medication,
       medicationHistory: [{ effectiveAt: referenceAt, medication, unit: "unidade" }] });
   };
   const items = [
-    record("Sem previsão", 20, { stockPerDose: undefined }),
-    record("Três dias", 6, { stockPerDose: 2 }),
+    record("Sem previsão", 20, { intake: undefined }),
+    record("Três dias", 6, { intake: { amount: 2, unit: "comprimido" } }),
     record("Esgotado", 0),
     record("Seis dias", 6),
     record("Mesmo prazo", 3),

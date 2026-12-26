@@ -41,7 +41,7 @@ const item = {
   id: "association", name: "Associação", kind: "medicamento", unit: "unidade", requiresSpecialControl: true,
   lastRestockedAt: null, archivedAt: null,
   medication: {
-    productForm: "Comprimido", otherNames: ["Marca A", "Marca B"], stockPerDose: 0.5,
+    productForm: "Comprimido", otherNames: ["Marca A", "Marca B"],
     dosage: { components: [{ ingredient: "Ingrediente A", amount: 400, unit: "mg" }, { ingredient: "Ingrediente B", amount: 80, unit: "mg" }] },
     posology: { type: "weekly", timesPerDay: 2, times: ["08:00", "20:00"], daysOfWeek: [1, 3, 5], notes: "Orientação existente" },
     administrationRoute: "outra", customRoute: "Via existente", period: { type: "range", startDate: "2026-10-01", endDate: "2026-12-31" },
@@ -82,12 +82,11 @@ test("section saves can clear brand names, uncheck control and replace schedule 
   assert.equal(parse("route", { administrationRoute: "oral" }).medication.customRoute, "");
 });
 
-test("dosage removal requires confirmation and keeps the existing stock mapping", () => {
+test("dosage removal requires confirmation and leaves missing intake intact", () => {
   const fields = { dosageIngredient: [""], dosageAmount: ["10"], dosageUnit: ["mg"], customDosageUnit: [""] };
   assert.match(parseCatalogForm(medicationEditFormData(item, "dosage", form(fields))).error, /Confirme/);
   const dosage = parse("dosage", { ...fields, confirmRemoval: "true" });
   assert.deepEqual(dosage.medication.dosage, { components: [{ amount: 10, unit: "mg" }] });
-  assert.equal(dosage.medication.stockPerDose, 0.5);
   assert.equal(dosage.medication.intake, undefined);
 });
 
@@ -102,20 +101,20 @@ test("edits preserve unconfigured stock without forcing a mapping on a name chan
   assert.equal(saved.data.medication.stockPerDose, undefined);
 });
 
-test("section edits retain form, manual loss and intake, even when changing strength", () => {
-  const intake = { amount: 0.25, unit: "comprimido", stockMode: "manual" };
-  const record = { ...item, medication: { ...item.medication, productForm: "Comprimido", intake } };
-  const saved = parse("dosage", { confirmRemoval: "true", dosageIngredient: "", dosageAmount: "7", dosageUnit: "mg", customDosageUnit: "" }, record);
-  assert.deepEqual(saved.medication.intake, intake);
-  assert.equal(saved.medication.productForm, "Comprimido");
-  assert.equal(saved.medication.stockPerDose, 0.5);
+test("section edits strip retired keys from new writes while preserving the source snapshot", () => {
+  const intake = { amount: 0.25, unit: "comprimido" };
+  const medication = { ...item.medication, intake: { ...intake, stockMode: "manual" },
+    stockPerDose: 2, stockReviewRequired: true };
+  const record = { ...item, medication };
+  const before = JSON.stringify(medication);
+  const data = medicationEditFormData(record, "name", form({ name: "Novo nome" }));
+  assert.equal(data.get("previousMedication"), before);
+  assert.deepEqual(parseCatalogForm(data).data.medication, { ...item.medication, intake });
+  assert.equal(JSON.stringify(medication), before);
   const changes = { posologyType: "weekly", timesPerDay: "2", doseTimes: ["08:00", "20:00"], daysOfWeek: [1, 3, 5],
-    posologyNotes: "Orientação existente", intakeAmount: "0.75" };
-  assert.match(parseCatalogForm(medicationEditFormData(record, "posology", form(changes))).error, /Confirme/);
-  const changed = parse("posology", { ...changes, confirmMapping: "true" }, record);
-  assert.equal(changed.medication.intake.amount, 0.75);
-  assert.equal(changed.medication.stockPerDose, undefined);
-  assert.deepEqual(changed.medication.posology, item.medication.posology);
+    posologyNotes: "Orientação existente", intakeAmount: "0.75", stockMode: "manual", stockPerDose: "2" };
+  const changed = parse("posology", changes, record);
+  assert.deepEqual(changed.medication, { ...item.medication, intake: { ...intake, amount: 0.75 } });
 });
 
 test("creation starts with identification and no extra application or concentration fields", () => {
@@ -224,7 +223,7 @@ test("stock detail distinguishes missing entries, unconfirmed consumption and as
     assert.match(noEntries, /Registre uma entrada ou ajuste/);
     assert.doesNotMatch(noEntries, /Saldo estimado agora|Saldo de referência|Restam 0 dias/);
     const medication = stockRecord().medication;
-    for (const details of [{ ...medication, stockPerDose: undefined }, { ...medication, posology: { type: "free", instructions: "Se necessário" } }]) {
+    for (const details of [{ ...medication, intake: undefined }, { ...medication, posology: { type: "free", instructions: "Se necessário" } }]) {
       const html = renderStock(stockRecord({ medication: details, total: 4 }));
       assert.match(html, /Estimativa indisponível/);
       assert.match(html, /Saldo de referência: 4 un\./);
@@ -263,7 +262,7 @@ test("stock details show the last available dose date and no future date for an 
 test("details retain schedule history and today's scheduled balance when calculating current stock", () => {
   try {
     const old = stockRecord().medication;
-    const changed = { ...old, stockPerDose: 2, posology: { ...old.posology, timesPerDay: 1, times: ["18:00"] } };
+    const changed = { ...old, intake: { amount: 2, unit: "comprimido" }, posology: { ...old.posology, timesPerDay: 1, times: ["18:00"] } };
     uiNow = Date.parse("2026-10-27T19:00:00-03:00");
     assert.match(renderStock(stockRecord({ medication: changed, medicationHistory: [
       { effectiveAt: referenceAt, medication: old, unit: "unidade" },
@@ -284,7 +283,7 @@ test("the list flags missing consumption, and retains the final day in Recife", 
     uiNow = Date.parse("2027-01-01T02:59:59Z");
     const legacy = { ...item, medication: { ...item.medication, stockPerDose: undefined } };
     const row = () => renderToStaticMarkup(createElement(ItemRow, { item: legacy }));
-    assert.match(row(), /Confirme a quantidade por tomada/);
+    assert.match(row(), /Quantidade por tomada não informada/);
     assert.match(row(), /Termina hoje/);
     uiNow += 1000;
     assert.match(row(), /Encerrado/);
@@ -292,27 +291,25 @@ test("the list flags missing consumption, and retains the final day in Recife", 
 });
 
 test("an unrelated edit keeps missing times and a legacy discount does not become an intake", () => {
-  const legacy = { ...item, medication: { ...item.medication,
+  const legacy = { ...item, medication: { ...item.medication, stockPerDose: 2,
     posology: { type: "daily", timesPerDay: 1, notes: "Horários pendentes" } } };
   const data = medicationEditFormData(legacy, "name", form({ name: "Renomeado" }));
   assert.ok("error" in parseCatalogForm(data));
   assert.equal(data.get("preserveMissingTimes"), "true");
   const saved = parseCatalogForm(data, { preserveMissingTimes: true });
-  assert.deepEqual(saved.data.medication, legacy.medication);
+  assert.deepEqual(saved.data.medication, { ...item.medication, posology: legacy.medication.posology });
   const change = medicationEditFormData(legacy, "posology", form({ posologyType: "daily", timesPerDay: "1",
     doseTimes: "09:00", intakeAmount: "0.5" }));
-  assert.match(parseCatalogForm(change).error, /Confirme/);
-  change.set("confirmMapping", "true");
   assert.equal(parseCatalogForm(change).data.medication.intake.amount, 0.5);
 });
 
-test("manual loss is never presented as the administered amount in agenda details", () => {
+test("obsolete deductions are absent from agenda details", () => {
   const medication = { ...item.medication, stockPerDose: 1, intake: { amount: 0.5, unit: "comprimido", stockMode: "manual" } };
   const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, {
     item: { ...item, medication }, disabled: false, onClose() {}, doseContext: { date: "2026-10-27", time: "08:00" },
   }));
   assert.match(html, /0,5 comprimido por tomada/);
-  assert.match(html, /Desconto manual/);
+  assert.doesNotMatch(html, /Desconto|Revisar e confirmar/);
 });
 
 const renderEditor = (productForm, unit, section = "posology") => renderToStaticMarkup(createElement(ItemForm, {
@@ -339,11 +336,13 @@ test("only a known tablet or an explicit intake without a conflicting form opens
     assert.doesNotMatch(renderEditor(value, "comprimido"), /name="(intakeAmount|stockPerDose|intakeUnit)"/);
   }
   assert.doesNotMatch(renderEditor(undefined, "mL"), /name="intakeAmount"/);
-  assert.match(renderEditor("Comprimido", "mL"), /Revisar e confirmar/);
+  const wrongUnit = renderEditor("Comprimido", "mL");
+  assert.match(wrongUnit, /name="intakeAmount"/);
+  assert.match(wrongUnit, /name="intakeAmount"[^>]*value=""/);
 });
 
-test("form changes require confirmation and preserve fractional intake, discard and association", () => {
-  const intake = { amount: 0.25, unit: "comprimido", stockMode: "manual" };
+test("form changes require confirmation and preserve fractional intake and association", () => {
+  const intake = { amount: 0.25, unit: "comprimido" };
   const medication = { ...item.medication, productForm: "  Comprimido XR  ", intake };
   const record = { ...item, medication };
   assert.deepEqual(parse("name", { name: "Outro nome" }, record).medication, medication);
@@ -383,13 +382,14 @@ test("a saved form mismatch stays visible outside the editor until the prescript
 });
 
 test("non-tablet editors omit automatic fields, retain legacy values and show the manual balance", () => {
-  const medication = { ...item.medication, productForm: "Solução", intake: { amount: 5, unit: "mL", stockMode: "manual" } };
+  const intake = { amount: 5, unit: "mL" };
+  const medication = { ...item.medication, productForm: "Solução", intake: { ...intake, stockMode: "manual" } };
   const record = { ...item, unit: "ml", total: 17, hasEntries: true, medication };
   const html = renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
   assert.match(html, /name="posologyNotes"/);
   assert.doesNotMatch(html, /name="(intakeAmount|intakeUnit|stockMode|stockPerDose|unit)"|Desconto/);
   const saved = parse("posology", { posologyType: "free", posologyInstructions: "Aplicar conforme orientação" }, record);
-  assert.deepEqual(saved.medication, { ...medication, posology: { type: "free", instructions: "Aplicar conforme orientação" } });
+  assert.deepEqual(saved.medication, { ...medication, intake, posology: { type: "free", instructions: "Aplicar conforme orientação" } });
   assert.equal(saved.unit, "ml");
   const details = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
   assert.doesNotMatch(details, /Estoque calculado|Estoque por dose|Confirme a quantidade|previsão/i);
@@ -408,13 +408,13 @@ test("tablet concentration starts collapsed, existing combinations and old units
   assert.match(render({ amount: 7, unit: "UI/mL" }), /UI\/mL/);
 });
 
-test("form changes must not activate conflicting legacy intake without a separate stock review", () => {
+test("a confirmed form correction uses the existing tablet intake", () => {
   const medication = { ...item.medication, productForm: "Creme", intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } };
   const record = { ...item, medication };
   const saved = parse("form", { productForm: "Comprimido", confirmForm: "true" }, record);
-  assert.deepEqual(saved.medication.intake, medication.intake);
-  assert.equal(saved.medication.stockReviewRequired, true);
-  assert.equal(load("lib/medication-stock.ts").medicationStockPerDose(saved.medication, saved.unit), null);
+  assert.deepEqual(saved.medication.intake, { amount: 0.5, unit: "comprimido" });
+  assert.equal("stockReviewRequired" in saved.medication, false);
+  assert.equal(load("lib/medication-stock.ts").medicationStockPerDose(saved.medication, saved.unit).quantity, 0.5);
 });
 
 test("ordinary tablet posology has one amount, no separate stock editor or initial balance", () => {
@@ -423,38 +423,38 @@ test("ordinary tablet posology has one amount, no separate stock editor or initi
   const html = renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
   assert.match(html, /name="intakeAmount"/);
   assert.doesNotMatch(html, /name="stockPerDose"|>Estoque<|name="initialStock"|name="intakeUnit"/);
-  assert.match(html, /perda ou descarte/i);
+  assert.doesNotMatch(html, /descarte|confirmMapping|stockMode|Revisar e confirmar/i);
   const details = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
   assert.doesNotMatch(details, /Estoque por dose|Confirme a quantidade/);
   const create = renderToStaticMarkup(createElement(ItemForm, { kind: "medicamento" }));
   assert.doesNotMatch(create, /name="initialStock"|>Estoque</);
 });
 
-test("legacy contradictions survive a schedule change until a separate review reconciles them", () => {
-  for (const intake of [undefined, { amount: 5, unit: "mg", stockMode: "manual" },
-    { amount: 0.25, unit: "comprimido", stockMode: "same" }]) {
+test("schedule-only edits preserve missing or divergent intake without inventing an amount", () => {
+  for (const intake of [undefined, { amount: 5, unit: "mg" }, { amount: 0.25, unit: "comprimido" }]) {
     const medication = { ...item.medication, dosage: { amount: 9, unit: "UI/mL" }, ...(intake ? { intake } : {}) };
-    const record = { ...item, medication };
+    const record = { ...item, medication: { ...medication, stockPerDose: 2, stockReviewRequired: true } };
     const changes = { posologyType: "daily", timesPerDay: "1", doseTimes: "13:00", posologyNotes: "Texto livre" };
     const saved = parse("posology", changes, record);
     assert.deepEqual(saved.medication, { ...medication, posology: { type: "daily", timesPerDay: 1, times: ["13:00"], notes: "Texto livre" } });
-    const update = medicationEditFormData(record, "posology", form({ ...changes, intakeAmount: "0.5" }));
-    assert.match(parseCatalogForm(update).error, /Confirme/);
-    update.set("confirmMapping", "true");
-    const reviewed = parseCatalogForm(update).data.medication;
-    assert.equal(load("lib/medication-stock.ts").medicationStockPerDose(reviewed, saved.unit).quantity, 0.5);
+    const updated = parse("posology", { ...changes, intakeAmount: "0.5" }, record);
+    assert.equal(load("lib/medication-stock.ts").medicationStockPerDose(updated.medication, saved.unit).quantity, 0.5);
   }
 });
 
-test("a legacy tablet with non-count stock keeps its explicit mapping and cannot switch units silently", () => {
-  const medication = { ...item.medication, intake: { amount: 0.25, unit: "comprimido", stockMode: "manual" }, stockPerDose: 25 };
-  const record = { ...item, medication, unit: "mg" };
+test("legacy tablets in mL can edit posology without converting stock units", () => {
+  const intake = { amount: 0.25, unit: "comprimido" };
+  const medication = { ...item.medication, intake: { ...intake, stockMode: "manual" }, stockPerDose: 25 };
+  const record = { ...item, medication, unit: "ml" };
   const changed = parse("form", { productForm: "Creme", confirmForm: "true" }, record);
-  assert.equal(changed.unit, "mg");
-  assert.deepEqual(changed.medication, { ...medication, productForm: "Creme" });
-  const changes = { posologyType: "free", posologyInstructions: "Orientação", intakeAmount: "1", confirmMapping: "true" };
+  assert.equal(changed.unit, "ml");
+  assert.deepEqual(changed.medication, { ...item.medication, intake, productForm: "Creme" });
+  const changes = { posologyType: "free", posologyInstructions: "Orientação", intakeAmount: "1" };
   const data = medicationEditFormData(record, "posology", form(changes));
-  assert.ok("error" in parseCatalogForm(data));
+  const saved = parseCatalogForm(data).data;
+  assert.deepEqual(saved.medication.intake, { amount: 1, unit: "comprimido" });
+  assert.equal(saved.unit, "ml");
+  assert.equal(load("lib/medication-stock.ts").medicationStockPerDose(saved.medication, saved.unit), null);
   data.set("unit", "unidade");
   assert.ok("error" in parseCatalogForm(data));
 });
@@ -473,26 +473,17 @@ test("legacy tablets can save a fractional intake while keeping existing unspeci
   const html = renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
   assert.doesNotMatch(html, /name="doseTimes"[^>]*required/);
   const changes = { posologyType: "daily", timesPerDay: "2", doseTimes: ["", ""], posologyNotes: posology.notes,
-    intakeAmount: "0.25", stockMode: "manual", stockPerDose: "0.5" };
+    intakeAmount: "0.25" };
   assert.deepEqual(parse("posology", changes, record).medication,
-    { ...medication, intake: { ...medication.intake, amount: 0.25 } });
+    { ...medication, intake: { unit: "comprimido", amount: 0.25 } });
   for (const invalid of [{ ...changes, doseTimes: ["09:00", ""] }, { ...changes, timesPerDay: "1", doseTimes: [""] }]) {
     assert.match(parseCatalogForm(medicationEditFormData(record, "posology", form(invalid))).error, /horário/);
   }
 });
 
-test("a changed loss in count stock cannot deduct less than the administered amount", () => {
-  const medication = { ...item.medication, intake: { amount: 0.75, unit: "comprimido", stockMode: "manual" } };
-  const record = { ...item, medication };
-  const changes = { posologyType: "free", posologyInstructions: "Orientação", intakeAmount: "0.75", stockMode: "manual", stockPerDose: "0.5" };
-  assert.deepEqual(parse("posology", changes, record).medication.intake, medication.intake);
-  const changed = medicationEditFormData(record, "posology", form({ ...changes, intakeAmount: "1" }));
-  assert.match(parseCatalogForm(changed).error, /menor que a quantidade por tomada/);
-});
-
-test("details distinguish a legacy deduction from an unregistered amount per intake", () => {
-  const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item, onClose() {} }));
+test("details show an unknown intake even when a legacy deduction is present", () => {
+  const record = { ...item, medication: { ...item.medication, stockPerDose: 0.5 } };
+  const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
   assert.match(html, /Quantidade por tomada não informada/);
-  assert.match(html, /Desconto registrado/);
-  assert.doesNotMatch(html, /0,5 comprimido por tomada/);
+  assert.doesNotMatch(html, /Desconto registrado|0,5 comprimido por tomada/);
 });

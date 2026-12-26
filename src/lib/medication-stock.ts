@@ -35,18 +35,11 @@ function localCalendar(date: Date): { day: number; seconds: number } | null {
   return day === null ? null : { day, seconds: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second) };
 }
 
-// Keep the administered amount distinct from an explicitly mapped loss.
 export function medicationStockPerDose(medication: MedicationDetails, unit: StockUnit) {
-  const { intake, stockPerDose: quantity } = medication;
-  if (!isTablet(medication) || medication.stockReviewRequired !== undefined || intake?.unit !== "comprimido"
+  const { intake } = medication;
+  if (unit !== "unidade" || !isTablet(medication) || intake?.unit !== "comprimido"
     || !validAmount(intake.amount)) return null;
-  if (intake.stockMode === "tablet") {
-    return unit === "unidade" && quantity === undefined ? { quantity: intake.amount, assumed: false } : null;
-  }
-  if (!validAmount(quantity)) return null;
-  if (intake.stockMode !== "manual" &&
-    (intake.stockMode !== "same" || quantity !== intake.amount || unit !== "unidade")) return null;
-  return { quantity, assumed: false };
+  return { quantity: intake.amount, assumed: false };
 }
 
 function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): MedicationRestockForecast | null {
@@ -77,8 +70,9 @@ function getLegacyMedicationRestockForecast(item: MedicationStock, now: Date): M
   if (!Number.isInteger(frequency) || frequency < 1 || frequency > 99 || !days.length || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
     return unavailable("Revise a frequência da posologia para calcular a próxima compra.");
   }
+  if (item.unit !== "unidade") return unavailable("A previsão de comprimidos exige estoque em unidades.");
   const consumption = medicationStockPerDose(medication, item.unit);
-  if (!consumption) return unavailable("Confirme a quantidade de comprimidos por tomada e o desconto de estoque.");
+  if (!consumption) return unavailable("Informe a quantidade de comprimidos por tomada para calcular a previsão.");
 
   const times = posology.times;
   if (times !== undefined && (times.length !== frequency || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) {
@@ -198,9 +192,10 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     || !Number.isFinite(referenceQuantity) || referenceQuantity < 0) {
     return unavailable("O saldo de referência ainda não está em vigor ou precisa de revisão.");
   }
-  if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem desconto automático. Confira o saldo manualmente.");
+  if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem previsão automática. Confira o saldo manualmente.");
+  if (item.unit !== "unidade") return unavailable("A previsão de comprimidos exige estoque em unidades.");
   const currentConsumption = medicationStockPerDose(item.medication, item.unit);
-  if (!currentConsumption) return unavailable("Confirme a quantidade por tomada no cadastro para calcular a estimativa.");
+  if (!currentConsumption) return unavailable("Informe a quantidade por tomada no cadastro para calcular a estimativa.");
   const history = item.medicationHistory === undefined
     ? [{ effectiveAt: projectBack ? now.toISOString() : referenceAt, medication: item.medication, unit: item.unit }]
     : [...item.medicationHistory].sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime());

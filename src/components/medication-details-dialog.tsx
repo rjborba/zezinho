@@ -26,7 +26,6 @@ import { Modal } from "@/components/modal";
 import type { EditableItem } from "@/components/item-row";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
 import { useCurrentTime } from "@/lib/use-current-time";
-import { medicationStockPerDose } from "@/lib/medication-stock";
 import { calendarDateLabel, calendarNow } from "@/lib/medication-calendar";
 import {
   dosageLabel,
@@ -38,7 +37,7 @@ import {
   routeLabel,
   WEEKDAYS,
 } from "@/lib/medications";
-import { formatDateOnly, formatQuantity, unitLabel } from "@/lib/units";
+import { formatDateOnly } from "@/lib/units";
 
 type DetailField = {
   section: MedicationEditSection;
@@ -71,10 +70,6 @@ export function MedicationDetailsDialog({
   const posology = medication?.posology;
   const tablet = medication && isTablet(medication);
   const derived = formIntakeUnit(medication?.productForm ?? "");
-  const registeredDiscount = tablet && medication.stockPerDose !== undefined
-    && (medication.intake?.stockMode === "manual" || !medicationStockPerDose(medication, item.unit))
-    ? medication.stockPerDose
-    : undefined;
 
   function finishEditing(result = "") {
     const previous = editing;
@@ -271,12 +266,6 @@ export function MedicationDetailsDialog({
                     </p>
                   )}
                   {note && <p className={detailNote}>{note}</p>}
-                  {section === "posology" && registeredDiscount !== undefined && (
-                    <p className={detailNote}>
-                      Desconto {medication?.intake?.stockMode === "manual" ? "manual" : "registrado"} de{" "}
-                      {formatQuantity(registeredDiscount, item.unit)} {unitLabel(item.unit)} por tomada.
-                    </p>
-                  )}
                   {section === "posology" &&
                     posology &&
                     (posology.type === "free" ? (

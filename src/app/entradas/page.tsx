@@ -54,7 +54,7 @@ async function EntriesContent() {
           Movimentos agendados entram em vigor no horário escolhido. A previsão de comprimidos pode usar um ajuste de hoje como
           referência quando ainda não há saldo.
         </p>
-        <p>Só comprimidos com tomada confirmada e agendada têm previsão. Nenhuma tomada é registrada automaticamente.</p>
+        <p>A previsão usa a quantidade por tomada e os horários da posologia de comprimidos em estoque em unidades. Nenhuma tomada é registrada automaticamente.</p>
       </details>
 
       <section aria-labelledby="history-title">

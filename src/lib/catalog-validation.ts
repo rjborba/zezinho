@@ -1,5 +1,4 @@
 import { ADMINISTRATION_ROUTES, dosageComponents, isTablet, TABLET_DOSAGE_UNITS, validAmount, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
-import { medicationStockPerDose } from "@/lib/medication-stock";
 import { isCountUnit } from "@/lib/units";
 import { medicationNamesError, normalizeMedicationNames } from "@/lib/medication-names";
 import { MEDICATION_STOCK_UNITS, UNITS, type DosageComponent, type MedicationDetails, type RecordKind, type StockUnit } from "@/lib/types";
@@ -11,6 +10,24 @@ type CatalogRecord = {
   medication: MedicationDetails | null;
   requires_special_control?: boolean;
 };
+
+// Read old JSON as-is for concurrency checks. Strip retired keys only from new writes.
+type StoredMedication = MedicationDetails & {
+  stockPerDose?: unknown;
+  stockReviewRequired?: unknown;
+  intake?: NonNullable<MedicationDetails["intake"]> & { stockMode?: unknown };
+};
+
+function medicationForWrite(previous: StoredMedication): MedicationDetails {
+  const medication = { ...previous };
+  delete medication.stockPerDose;
+  delete medication.stockReviewRequired;
+  if (medication.intake && Object.prototype.hasOwnProperty.call(medication.intake, "stockMode")) {
+    medication.intake = { ...medication.intake };
+    delete medication.intake.stockMode;
+  }
+  return medication;
+}
 
 type CatalogResult = { data: CatalogRecord; initialStock?: number } | { error: string };
 
@@ -48,7 +65,7 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (namesError) return { error: namesError };
   if (otherNamesValues.join("\n").length > 1000) return { error: "Use até 1.000 caracteres nos nomes comerciais." };
 
-  let previous: MedicationDetails | undefined;
+  let previous: StoredMedication | undefined;
   if (formData.has("previousMedication")) {
     try {
       previous = JSON.parse(field("previousMedication"));
@@ -121,9 +138,9 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (!unchanged && productForm.length > 60) return { error: "Informe a forma em até 60 caracteres." };
 
   // The update action compares the full previous snapshot and unit with the row.
-  // Keep untouched legacy JSON verbatim, including missing and scalar fields.
+  // Keep the existing regimen, including missing fields and scalar strengths.
   const medication: MedicationDetails = previous
-    ? { ...previous }
+    ? medicationForWrite(previous)
     : { otherNames, posology, administrationRoute, customRoute, period };
   if (section === "names") medication.otherNames = otherNames;
   if (section === "posology") medication.posology = posology;
@@ -132,9 +149,6 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (!unchanged) {
     if (productForm) medication.productForm = productForm;
     else delete medication.productForm;
-    if (previous && !isTablet(previous) && isTablet(medication) && previous.intake?.unit === "comprimido") {
-      medication.stockReviewRequired = true;
-    }
   }
   const tablet = isTablet(medication);
   if (!previous || section === "dosage") {
@@ -180,43 +194,18 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
     }
   }
 
-  const submitted = ["intakeAmount", "intakeUnit", "stockMode", "stockPerDose"].some(key => formData.has(key));
-  if (submitted && (!tablet || (previous && section !== "posology"))) {
+  const intakeAmount = field("intakeAmount");
+  const intakeUnit = field("intakeUnit");
+  if ((intakeAmount || intakeUnit) && (!tablet || (previous && section !== "posology"))) {
     return { error: "Revise a forma e a posologia. O estoque manual é atualizado em Entradas." };
   }
-  if (tablet && (!previous || submitted)) {
-    const amount = Number(field("intakeAmount").replace(",", "."));
-    const mode = field("stockMode") || "tablet";
-    const manual = mode === "manual";
-    if (!validAmount(amount) || (field("intakeUnit") && field("intakeUnit") !== "comprimido")) {
+  if (tablet && (!previous || intakeAmount || intakeUnit)) {
+    const amount = Number(intakeAmount.replace(",", "."));
+    if (!validAmount(amount) || (intakeUnit && intakeUnit !== "comprimido")) {
       return { error: "Informe a quantidade de comprimidos por tomada, com até 3 casas decimais." };
     }
-    if (!manual && mode !== "same" && mode !== "tablet") return { error: "Revise o desconto por tomada." };
-    if (previous && (!medicationStockPerDose(previous, unit as StockUnit) || (previous.intake?.stockMode === "manual" && !manual))
-      && field("confirmMapping") !== "true") {
-      return { error: "Confirme a revisão da tomada e do desconto registrados." };
-    }
-    const rawStock = field("stockPerDose");
-    const loss = Number(rawStock.replace(",", "."));
-    if (manual) {
-      if (!validAmount(loss)) return { error: "Informe o desconto total por tomada, incluindo perdas." };
-      const unchangedDiscount = previous?.intake?.stockMode === "manual" && previous.intake.unit === "comprimido"
-        && previous.intake.amount === amount && previous.stockPerDose === loss;
-      if (unit === "unidade" && loss < amount && !unchangedDiscount) {
-        return { error: "O desconto total não pode ser menor que a quantidade por tomada." };
-      }
-      medication.stockPerDose = loss;
-    } else {
-      if (unit !== "unidade" || (rawStock && (mode !== "same" || loss !== amount))) {
-        return { error: "Unidades ou quantidades diferentes exigem desconto explícito." };
-      }
-      // Respect older clients and preserve an unchanged, consistent legacy mirror.
-      if (mode === "same" || (previous?.intake?.stockMode === "same" && amount === previous.intake.amount
-        && amount === previous.stockPerDose)) medication.stockPerDose = amount;
-      else delete medication.stockPerDose;
-    }
-    medication.intake = { amount, unit: "comprimido", stockMode: manual ? "manual" : medication.stockPerDose ? "same" : "tablet" };
-    delete medication.stockReviewRequired;
+    if (!previous && unit !== "unidade") return { error: "Cadastre o estoque de comprimidos em unidades." };
+    medication.intake = { amount, unit: "comprimido" };
   }
 
   const data: CatalogRecord = { name, kind, unit: unit as StockUnit, ...specialControl, medication };
