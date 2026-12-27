@@ -29,7 +29,7 @@ BEGIN
   END LOOP;
 
   INSERT INTO public.items (name, kind, unit, medication)
-  VALUES ('Combination SQL test ' || gen_random_uuid(), 'medicamento', 'unidade', test_medication || jsonb_build_object('dosage', combination, 'stockPerDose', 1))
+  VALUES ('Combination SQL test ' || gen_random_uuid(), 'medicamento', 'unidade', test_medication || jsonb_build_object('dosage', combination))
   RETURNING id INTO item_id;
   SELECT items.medication->'dosage' INTO saved FROM public.items WHERE id = item_id;
   IF saved IS DISTINCT FROM combination THEN

@@ -5,7 +5,7 @@ set local role anon;
 do $$
 declare
   test_id uuid;
-  original_medication jsonb := '{"dosage":{"components":[{"amount":25,"unit":"mg"}]},"stockPerDose":1,"posology":{"type":"daily","timesPerDay":1,"times":["20:00"],"notes":""},"period":{"type":"indefinite"},"administrationRoute":"oral","customRoute":""}';
+  original_medication jsonb := '{"dosage":{"components":[{"amount":25,"unit":"mg"}]},"posology":{"type":"daily","timesPerDay":1,"times":["20:00"],"notes":""},"period":{"type":"indefinite"},"administrationRoute":"oral","customRoute":""}';
   original_history_count integer;
 begin
   insert into public.items(name, kind, unit, medication, requires_special_control)

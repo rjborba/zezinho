@@ -6,7 +6,7 @@ declare
   test_item uuid;
   first_schedule jsonb;
   first_timestamp timestamptz;
-  med jsonb := '{"dosage":{"amount":400,"unit":"mg"},"stockPerDose":1,"administrationRoute":"oral","customRoute":"","posology":{"type":"daily","timesPerDay":2,"times":["10:00","21:00"],"notes":""},"period":{"type":"indefinite"}}'::jsonb;
+  med jsonb := '{"dosage":{"amount":400,"unit":"mg"},"intake":{"amount":1,"unit":"comprimido"},"administrationRoute":"oral","customRoute":"","posology":{"type":"daily","timesPerDay":2,"times":["10:00","21:00"],"notes":""},"period":{"type":"indefinite"}}'::jsonb;
 begin
   insert into public.items(name,unit,kind,medication)
     values ('Schedule history QA ' || gen_random_uuid(),'unidade','medicamento',med)
@@ -16,7 +16,7 @@ begin
   end if;
   select medication,effective_at into first_schedule,first_timestamp
     from public.medication_schedule_history where item_id=test_item;
-  update public.items set medication=jsonb_set(med,'{stockPerDose}','2') where id=test_item;
+  update public.items set medication=jsonb_set(med,'{intake,amount}','2') where id=test_item;
   if (select count(*) from public.medication_schedule_history where item_id=test_item) <> 2 then
     raise exception 'Changed dose was not versioned';
   end if;

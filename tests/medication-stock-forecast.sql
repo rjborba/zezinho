@@ -47,8 +47,9 @@ begin
     raise exception 'Forecast functions must not elevate caller privileges';
   end if;
 
-  insert into public.items(name,unit,kind,medication) values (prefix||'urgent','unidade','medicamento',
-    medication || '{"stockPerDose":2,"stockReviewRequired":true,"intake":{"amount":1,"unit":"comprimido","stockMode":"manual"}}') returning id into urgent_id;
+  -- Direct formula checks above cover legacy inputs. Persist only the current shape.
+  medication := (medication - 'stockPerDose') #- '{intake,stockMode}';
+  insert into public.items(name,unit,kind,medication) values (prefix||'urgent','unidade','medicamento',medication) returning id into urgent_id;
   insert into public.items(name,unit,kind,medication) values (prefix||'later','unidade','medicamento',medication) returning id into later_id;
   insert into public.items(name,unit,kind,medication) values (prefix||'future','unidade','medicamento',medication) returning id into future_id;
   insert into public.items(name,unit,kind,medication,archived_at) values (prefix||'archived','unidade','medicamento',medication,now()) returning id into archived_id;
