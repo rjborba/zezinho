@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { Suspense, type ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { Settings } from "lucide-react";
 
 import { connection } from "next/server";
 
 import { logoutAction } from "@/app/login/actions";
-import { getShowGeneralItems } from "@/lib/display-preferences";
 import { requiresAccessPassword } from "@/lib/access";
 import { BottomNav } from "@/components/bottom-nav";
 
@@ -14,16 +15,12 @@ async function LogoutControl() {
   if (!requiresAccessPassword()) return null;
 
   return (
-    <form action={logoutAction} className="ml-auto">
+    <form action={logoutAction}>
       <Button variant="secondary" type="submit">
         Sair
       </Button>
     </form>
   );
-}
-
-async function AppNavigation() {
-  return <BottomNav showGeneralItems={await getShowGeneralItems()} />;
 }
 
 export function AppShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
@@ -37,17 +34,22 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             </div>
             <strong>Zezinho</strong>
           </div>
-          <Suspense>
-            <LogoutControl />
-          </Suspense>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Button asChild variant="secondary" size="icon" className="rounded-xl">
+              <Link href="/configuracoes" aria-label="Configurações" title="Configurações">
+                <Settings aria-hidden="true" className="size-5" />
+              </Link>
+            </Button>
+            <Suspense>
+              <LogoutControl />
+            </Suspense>
+          </div>
         </div>
       </header>
       <main className="flex flex-col gap-5 px-3.5 pt-5 pb-[calc(112px+env(safe-area-inset-bottom))] sm:gap-7 sm:px-7">
         {children}
       </main>
-      <Suspense>
-        <AppNavigation />
-      </Suspense>
+      <BottomNav />
     </div>
   );
 }

@@ -46,6 +46,8 @@ A contagem grava um ajuste absoluto em Entradas na mesma transação da edição
 
 ## Exibição de itens gerais
 
+A barra inferior tem Hoje, Medicamentos, Entrada e Agenda. A engrenagem no cabeçalho abre **Configurações**. Com a preferência ligada, **Itens gerais** em Hoje abre o catálogo.
+
 Em **Configurações**, desligue **Mostrar itens gerais** para ocultar o catálogo, o estoque em Hoje e os fluxos de itens nas Entradas. Entradas mostra os 20 movimentos mais recentes de medicamentos, incluindo os arquivados e os agendados. Links antigos para `/itens` redirecionam para Medicamentos. Ligue a opção para voltar à interface completa.
 
 A configuração vem ligada e fica em um cookie por navegador, com validade de um ano. O servidor aplica a preferência antes de renderizar essas superfícies. O manifesto do PWA acompanha o cookie e é servido sem cache HTTP. O sistema operacional pode manter atalhos de instalações anteriores até atualizar o manifesto. A preferência altera a interface, preservando os registros e as permissões do app.

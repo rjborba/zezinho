@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/ui/feedback";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, PackagePlus, Pill, Sparkles } from "lucide-react";
+import { ArrowRight, Boxes, PackagePlus, Pill, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
 import { HomeMedicationStockList } from "@/components/home-medication-stock-list";
@@ -91,6 +91,18 @@ async function HomeContent() {
             </span>
             <ArrowRight aria-hidden="true" size={20} />
           </Link>
+          {showGeneralItems && (
+            <Link
+              className="grid min-h-[76px] grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring sm:col-span-2"
+              href="/itens"
+            >
+              <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
+                <Boxes aria-hidden="true" size={24} />
+              </span>
+              <strong>Itens gerais</strong>
+              <ArrowRight aria-hidden="true" size={20} className="text-primary" />
+            </Link>
+          )}
         </div>
       </section>
 
