@@ -82,6 +82,15 @@ test("a engrenagem abre Configurações pelo cabeçalho nos dois estados", async
   }
 });
 
+test("Sair no cabeçalho abre um diálogo e não envia o logout diretamente", async () => {
+  const html = await renderHome(true);
+  const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1] ?? "";
+  const trigger = header.match(/<button\b[^>]*>Sair<\/button>/)?.[0] ?? "";
+  assert.match(trigger, /type="button"/);
+  assert.match(trigger, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(header, /<form\b|<dialog\b/);
+});
+
 test("o atalho Itens gerais fica em Hoje e acompanha a preferência", async () => {
   const shortcut = /<a\b[^>]*href="\/itens"[^>]*>(?:(?!<\/a>).)*Itens gerais/s;
   const enabled = await renderHome(true);

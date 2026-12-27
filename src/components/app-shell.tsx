@@ -6,21 +6,15 @@ import { Settings } from "lucide-react";
 
 import { connection } from "next/server";
 
-import { logoutAction } from "@/app/login/actions";
 import { requiresAccessPassword } from "@/lib/access";
 import { BottomNav } from "@/components/bottom-nav";
+import { LogoutDialog } from "@/components/logout-dialog";
 
 async function LogoutControl() {
   await connection();
   if (!requiresAccessPassword()) return null;
 
-  return (
-    <form action={logoutAction}>
-      <Button variant="secondary" type="submit">
-        Sair
-      </Button>
-    </form>
-  );
+  return <LogoutDialog />;
 }
 
 export function AppShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {

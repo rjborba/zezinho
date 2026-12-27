@@ -15,6 +15,7 @@ export function Modal({
   variant = "default",
   onClose,
   fallbackFocus,
+  initialFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -25,6 +26,7 @@ export function Modal({
   variant?: "default" | "create" | "details";
   onClose: () => void;
   fallbackFocus?: RefObject<HTMLElement | null>;
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -34,12 +36,13 @@ export function Modal({
     const opener = document.activeElement;
     const fallback = fallbackFocus?.current;
     dialog?.showModal();
+    initialFocus?.current?.focus();
     return () => {
       dialog?.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
       else if (fallback?.isConnected) fallback.focus();
     };
-  }, [fallbackFocus]);
+  }, [fallbackFocus, initialFocus]);
 
   return (
     <dialog
