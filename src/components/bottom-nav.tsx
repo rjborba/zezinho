@@ -14,7 +14,7 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white/95 px-1.5 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-3">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white/95 px-[max(14px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-3">
       <nav
         className="mx-auto flex w-full max-w-[640px] items-center"
         aria-label="Navegação principal"
