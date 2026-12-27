@@ -155,6 +155,22 @@ add("PRN historical interval", item(regimen(), {
   medicationHistory: [{ effectiveAt: base, medication: regimen({ posology: { type: "free", instructions: "Se necessário" } }), unit: "unidade" },
     { effectiveAt: "2026-10-27T09:00:00-03:00", medication: regimen(), unit: "unidade" }],
 }));
+const midnightRegimen = regimen({ intake: tabletIntake(0.5),
+  posology: { type: "daily", timesPerDay: 2, times: ["00:00", "08:00"], notes: "" },
+});
+const midnightHistory = [
+  { effectiveAt: base, medication: regimen({ posology: { type: "free", instructions: "Se necessário" } }), unit: "unidade" },
+  { effectiveAt: "2026-10-27T23:59:59.750-03:00", medication: midnightRegimen, unit: "unidade" },
+];
+for (const [stockReferenceAt, now] of [
+  ["2026-10-27T23:59:59.750001-03:00", "2026-10-28T00:00:00-03:00"],
+  ["2026-10-28T00:00:00.000000-03:00", "2026-10-28T00:00:00-03:00"],
+  ["2026-10-28T00:00:12.125000-03:00", "2026-10-28T08:00:00-03:00"],
+]) {
+  add(`posology adjustment around Recife midnight ${stockReferenceAt}`, item(midnightRegimen, {
+    total: 1.625, stockReferenceAt, medicationHistory: midnightHistory,
+  }), now);
+}
 add("same time versions", item(regimen({ intake: tabletIntake(2) }), {
   medicationHistory: [{ effectiveAt: base, medication: regimen(), unit: "unidade" },
     { effectiveAt: "2026-10-27T10:00:00-03:00", medication: regimen({ intake: tabletIntake(3) }), unit: "unidade" },

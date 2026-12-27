@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 
 import type { ActionState } from "@/lib/action-state";
@@ -9,7 +9,7 @@ import { getDb, isDatabaseConfigured } from "@/lib/db";
 import { items, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
 import { isTablet } from "@/lib/medications";
 import { entryTimestampForUpdate, formatEntryDateTime, parseEntryDateTime } from "@/lib/entry-dates";
-import { parseStockEntryAmounts } from "@/lib/stock-entry-validation";
+import { parseStockEntryAmounts, parseTabletStockBalance } from "@/lib/stock-entry-validation";
 import { requireAccess } from "@/lib/require-access";
 import { isCountUnit } from "@/lib/units";
 
@@ -90,20 +90,40 @@ export async function updateItemAction(
   const parsed = parseCatalogForm(formData, { preserveMissingTimes });
   if ("error" in parsed) return { status: "error", message: parsed.error };
 
+  const { stockAdjustment } = parsed;
   try {
     // Reject stale section saves instead of overwriting another edit or
     // clearing a mapping that has since been confirmed.
     const previous = formData.get("previousMedication");
-    const [updated] = await getDb()
+    const db = getDb();
+    const update = (writer: Pick<typeof db, "update">) => writer
       .update(items)
-      .set(parsed.data)
+      .set(stockAdjustment === undefined ? parsed.data : { medication: parsed.data.medication })
       .where(and(
         eq(items.id, itemId),
         eq(items.kind, parsed.data.kind),
         previous ? sql`${items.medication} = ${String(previous)}::jsonb and ${items.unit} = ${String(formData.get("previousUnit"))}` : undefined,
+        stockAdjustment !== undefined ? isNull(items.archived_at) : undefined,
         preserveMissingTimes ? sql`${items.medication}->'posology' = ${JSON.stringify(parsed.data.medication?.posology)}::jsonb` : undefined,
       ))
       .returning({ id: items.id });
+    const [updated] = stockAdjustment === undefined
+      ? await update(db)
+      : await db.transaction(async (tx) => {
+        const rows = await update(tx);
+        if (rows.length) {
+          // The AFTER UPDATE trigger already captured the schedule. Use the
+          // database clock now, without rounding down to the dose's minute.
+          await tx.insert(stockEntries).values({
+            item_id: itemId,
+            entry_type: "adjustment",
+            quantity: 0,
+            remaining_quantity: stockAdjustment,
+            created_at: sql`clock_timestamp()`,
+          });
+        }
+        return rows;
+      });
     if (!updated) return { status: "error", message: previous ? "Cadastro alterado. Atualize a página e tente novamente." : "Item não encontrado." };
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -118,6 +138,9 @@ export async function updateItemAction(
   revalidatePath("/medicamentos");
   revalidatePath("/agenda");
   revalidatePath("/entradas");
+  if (stockAdjustment !== undefined) {
+    return { status: "success", message: "Posologia atualizada e ajuste de estoque registrado." };
+  }
   return { status: "success", message: parsed.data.kind === "medicamento" ? "Medicamento atualizado." : "Item atualizado." };
 }
 
@@ -251,7 +274,7 @@ export async function updateEntryAction(
 
       databaseErrorMessage = "Item não encontrado.";
       const [item] = await tx
-        .select({ unit: items.unit, kind: items.kind })
+        .select({ unit: items.unit, kind: items.kind, medication: items.medication })
         .from(items)
         .where(eq(items.id, itemId))
         .for("share");
@@ -264,10 +287,12 @@ export async function updateEntryAction(
         return { status: "error", message: "Escolha uma opção do tipo selecionado." };
       }
 
-      if (
-        isCountUnit(item.unit) &&
-        (!Number.isInteger(quantity) || !Number.isInteger(remainingQuantity))
-      ) {
+      const tabletAdjustment = entryType === "adjustment" && item.kind === "medicamento" && item.unit === "unidade"
+        && item.medication && isTablet(item.medication);
+      if (tabletAdjustment && parseTabletStockBalance(formData.get("remainingQuantity")) === null) {
+        return { status: "error", message: "Informe um saldo igual ou maior que zero, com até 3 casas decimais." };
+      }
+      if (isCountUnit(item.unit) && !tabletAdjustment && (!Number.isInteger(quantity) || !Number.isInteger(remainingQuantity))) {
         return { status: "error", message: "Use números inteiros para unidades ou gotas." };
       }
 

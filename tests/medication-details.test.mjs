@@ -12,6 +12,7 @@ const modules = new Map();
 let submit;
 let savedForm;
 let uiNow = null;
+let clockRefreshes = 0;
 let saveResult = { status: "success", message: "Medicamento atualizado." };
 function load(path) {
   if (modules.has(path)) return modules.get(path);
@@ -19,7 +20,7 @@ function load(path) {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const result = { exports: {} };
   runInThisContext(`(function(require, module, exports) { ${compiled}\n})`)((specifier) => {
-    if (specifier === "@/lib/use-current-time") return { useCurrentTime: () => uiNow };
+    if (specifier === "@/lib/use-current-time") return { useCurrentTime: () => uiNow, refreshCurrentTime() { clockRefreshes += 1; } };
     if (specifier === "react") return { ...require("react"), useActionState: (action, initial) => { submit = action; return [initial, () => {}, false]; } };
     if (specifier === "@/app/actions") return { createItemAction() {}, updateItemAction: async (_previous, data) => { savedForm = data; return saveResult; }, setItemArchivedAction() {} };
     if (specifier === "react-dom") return { ...require("react-dom"), useFormStatus: () => ({ pending: false }) };
@@ -486,4 +487,38 @@ test("details show an unknown intake even when a legacy deduction is present", (
   const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
   assert.match(html, /Quantidade por tomada não informada/);
   assert.doesNotMatch(html, /Desconto registrado|0,5 comprimido por tomada/);
+});
+
+test("posology alone offers an empty optional count for tablet stock in units", () => {
+  const record = stockRecord();
+  const render = (item, section) => renderToStaticMarkup(createElement(ItemForm, { item, section }));
+  const html = render(record, "posology");
+  const input = html.match(/<input [^>]*name="stockAdjustment"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.match(input, /min="0"/);
+  assert.match(input, /step="0.001"/);
+  assert.doesNotMatch(input, /required|value="[^"]+"/);
+  assert.match(html, /opcional/i);
+  assert.match(html, /conte.*comprimidos/i);
+  assert.match(html, /não é uma compra/i);
+  assert.match(html, /nova referência/i);
+  for (const excluded of [
+    render(record, "period"),
+    render(undefined),
+    render({ ...record, unit: "ml" }, "posology"),
+    render({ ...record, medication: { ...record.medication, productForm: "Creme" } }, "posology"),
+    render({ ...record, medication: { ...record.medication, posology: { type: "free", instructions: "Se necessário" } } }, "posology"),
+  ]) assert.doesNotMatch(excluded, /name="stockAdjustment"/);
+});
+
+test("the posology editor forwards the counted balance without copying it to other sections", async () => {
+  const record = stockRecord();
+  renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
+  const previousRefreshes = clockRefreshes;
+  await submit({}, form({ posologyType: "daily", stockAdjustment: "0" }));
+  assert.equal(savedForm.get("stockAdjustment"), "0");
+  assert.equal(clockRefreshes, previousRefreshes + 1);
+  await submit({}, form({ posologyType: "daily", stockAdjustment: "" }));
+  assert.equal(clockRefreshes, previousRefreshes + 1);
+  assert.equal(medicationEditFormData(record, "name", form({ stockAdjustment: "3" })).has("stockAdjustment"), false);
 });

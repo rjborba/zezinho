@@ -8,7 +8,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 const getSnapshot = () => currentTime;
 const getServerSnapshot = () => null;
 
-function refresh() {
+export function refreshCurrentTime() {
   currentTime = Date.now();
   listeners.forEach((listener) => listener());
 }
@@ -16,18 +16,18 @@ function refresh() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   if (timer === null) {
-    refresh();
-    timer = setInterval(refresh, 15_000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
+    refreshCurrentTime();
+    timer = setInterval(refreshCurrentTime, 15_000);
+    document.addEventListener("visibilitychange", refreshCurrentTime);
+    window.addEventListener("focus", refreshCurrentTime);
   }
   return () => {
     listeners.delete(listener);
     if (!listeners.size && timer !== null) {
       clearInterval(timer);
       timer = null;
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refreshCurrentTime);
+      window.removeEventListener("focus", refreshCurrentTime);
     }
   };
 }

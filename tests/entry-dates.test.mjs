@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { getTableName } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { inventoryDatabase } from "./fixtures/inventory-db.mjs";
 
 const require = createRequire(import.meta.url);
@@ -161,10 +162,20 @@ test("medication countdowns refresh their shared clock when a scheduled restock 
 function actionsFixture(options = {}) {
   const writes = [];
   const invalidations = [];
+  const transactions = [];
   const item = { name: "Teste", unit: "ml", kind: "item", archived_at: null, ...options.item };
   const previous = options.previous ?? { created_at: "2026-10-06T15:00:39.123456Z", entry_type: "purchase" };
   const database = {
-    transaction(work) { return work(this); },
+    async transaction(work) {
+      transactions.push(writes.length);
+      const start = writes.length;
+      try {
+        return await work(this);
+      } catch (error) {
+        writes.splice(start);
+        throw error;
+      }
+    },
     select() {
       let table;
       return {
@@ -179,11 +190,19 @@ function actionsFixture(options = {}) {
       };
     },
     insert(table) {
-      return { values(data) { writes.push({ type: "insert", table: getTableName(table), data }); } };
+      return {
+        values(data) {
+          if (options.failInsert) throw new Error("synthetic insert failure");
+          writes.push({ type: "insert", table: getTableName(table), data });
+        },
+      };
     },
     update(table) {
       return {
-        set(data) { writes.push({ type: "update", table: getTableName(table), data }); return this; },
+        set(data) {
+          if (options.updated !== false) writes.push({ type: "update", table: getTableName(table), data });
+          return this;
+        },
         where() { return this; },
         returning: async () => options.updated === false ? [] : [{ id: "entry" }],
       };
@@ -198,7 +217,7 @@ function actionsFixture(options = {}) {
     for (const [key, value] of Object.entries({ entryId: "entry", itemId: "item", kind: "item", quantity: "12.5", remainingQuantity: "3", entryDate: "2026-10-06T12:00", ...overrides })) data.set(key, value);
     return data;
   };
-  return { actions, writes, invalidations, form };
+  return { actions, writes, invalidations, transactions, form };
 }
 
 test("creation actions save explicit past and future timestamps with quantities unchanged", async () => {
@@ -436,4 +455,81 @@ test("a tablet opening balance in the creation minute does not predate its first
     assert.equal(writes[0].data.created_at, align ? firstSchedule : parseEntryDateTime(entryDate));
     assert.equal(writes[0].data.remaining_quantity, 6);
   }
+});
+
+const posologyMedication = {
+  productForm: "Comprimido", intake: { unit: "comprimido", amount: 0.5 },
+  administrationRoute: "oral", customRoute: "", period: { type: "indefinite" },
+  posology: { type: "daily", timesPerDay: 1, times: ["00:00"], notes: "" },
+};
+function posologyForm(balance, overrides = {}) {
+  const result = new FormData();
+  for (const [key, value] of Object.entries({
+    itemId: "tablet", kind: "medicamento", name: "Comprimido sintético", unit: "unidade",
+    previousUnit: "unidade", previousMedication: JSON.stringify(posologyMedication),
+    productForm: "Comprimido", section: "posology", intakeAmount: "0.5", posologyType: "daily",
+    timesPerDay: "1", doseTimes: "00:00", administrationRoute: "oral", periodType: "indefinite",
+    ...overrides,
+  })) result.set(key, value);
+  if (balance !== undefined) result.set("stockAdjustment", balance);
+  return result;
+}
+
+test("posology writes an optional, exact current adjustment after the regimen in the same transaction", async () => {
+  for (const [input, balance] of [["0", 0], ["12,375", 12.375], [undefined, undefined], ["", undefined], ["  ", undefined]]) {
+    const { actions, writes, invalidations, transactions } = actionsFixture();
+    const result = await actions.updateItemAction({}, posologyForm(input));
+    assert.equal(result.status, "success");
+    assert.deepEqual(writes.map(({ table }) => table), balance === undefined ? ["items"] : ["items", "stock_entries"]);
+    assert.equal(transactions.length, balance === undefined ? 0 : 1);
+    assert.deepEqual(writes[0].data.medication, posologyMedication);
+    if (balance !== undefined) {
+      const { created_at, ...entry } = writes[1].data;
+      assert.equal(new PgDialect().sqlToQuery(created_at).sql, "clock_timestamp()");
+      assert.deepEqual(entry, { item_id: "tablet", entry_type: "adjustment", quantity: 0, remaining_quantity: balance });
+      assert.match(result.message, /ajuste de estoque/i);
+    }
+    assert.deepEqual(invalidations, ["inventory", "/", "/itens", "/medicamentos", "/agenda", "/entradas"]);
+  }
+});
+
+test("invalid or ineligible balances do not save the regimen or an adjustment", async () => {
+  const manual = { ...posologyMedication, productForm: "Creme", intake: undefined };
+  for (const data of [
+    ...["-1", "Infinity", "abc", "0.0001", "1000000000", "0x10", new File(["2"], "saldo.txt")].map((value) => posologyForm(value)),
+    posologyForm("1", { section: "name", intakeAmount: "" }),
+    posologyForm("1", { kind: "item", previousMedication: "" }),
+    posologyForm("1", { unit: "ml", previousUnit: "ml" }),
+    posologyForm("1", { productForm: "Creme", previousMedication: JSON.stringify(manual), intakeAmount: "" }),
+    posologyForm("1", { posologyType: "free", posologyInstructions: "Se necessário" }),
+    posologyForm("1", { doseTimes: "", previousMedication: JSON.stringify({ ...posologyMedication, posology: { ...posologyMedication.posology, times: undefined } }) }),
+    posologyForm("1", { intakeAmount: "", previousMedication: JSON.stringify({ ...posologyMedication, intake: undefined }) }),
+  ]) {
+    const { actions, writes, invalidations } = actionsFixture();
+    assert.equal((await actions.updateItemAction({}, data)).status, "error");
+    assert.deepEqual(writes, []);
+    assert.deepEqual(invalidations, []);
+  }
+});
+
+test("stale updates and failed adjustments leave no committed changes or cache invalidations", async () => {
+  for (const options of [{ updated: false }, { failInsert: true }]) {
+    const { actions, writes, invalidations, transactions } = actionsFixture(options);
+    assert.equal((await actions.updateItemAction({}, posologyForm("2", { doseTimes: "20:00" }))).status, "error");
+    assert.equal(transactions.length, 1);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(invalidations, []);
+  }
+});
+
+test("a fractional tablet adjustment remains editable without truncating its reference time", async () => {
+  const created_at = "2026-10-06T15:00:39.123456Z";
+  const { actions, writes, form } = actionsFixture({
+    item: { kind: "medicamento", unit: "unidade", medication: posologyMedication },
+    previous: { entry_type: "adjustment", created_at },
+  });
+  const data = form({ entryType: "adjustment", kind: "medicamento", quantity: "0", remainingQuantity: "1,375" });
+  assert.equal((await actions.updateEntryAction({}, data)).status, "success");
+  assert.equal(writes[0].data.remaining_quantity, 1.375);
+  assert.equal(writes[0].data.created_at, created_at);
 });

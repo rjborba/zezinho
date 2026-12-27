@@ -212,3 +212,26 @@ test("current and historical tablet doses use intake alone despite obsolete stoc
     assert.equal(estimate({ ...record, hasEntries: false }, now).status, "unavailable");
   }
 });
+
+test("a counted balance starts at the new regimen across Recife midnight and excludes a dose at the reference", () => {
+  const old = regimen({ posology: { type: "free", instructions: "Se necessário" } });
+  const medication = regimen({ intake: tabletIntake(0.5),
+    posology: { type: "daily", timesPerDay: 2, times: ["00:00", "08:00"], notes: "" },
+  });
+  const beforeMidnight = "2026-10-27T23:59:59.750-03:00";
+  const midnight = "2026-10-28T00:00:00-03:00";
+  const afterMidnight = "2026-10-28T00:00:12.125-03:00";
+  const medicationHistory = [version(base, old), version(beforeMidnight, medication)];
+  for (const [stockReferenceAt, now, remaining, doses] of [
+    [beforeMidnight, midnight, 1.125, 1],
+    [midnight, midnight, 1.625, 0],
+    [afterMidnight, afterMidnight, 1.625, 0],
+    [afterMidnight, "2026-10-28T08:00:00-03:00", 1.125, 1],
+  ]) {
+    const record = item({ medication, medicationHistory, stockReferenceAt, total: 1.625 });
+    const result = estimate(record, new Date(now));
+    assert.equal(result.status, "estimated");
+    assert.equal(result.remaining, remaining);
+    assert.equal(result.doses, doses);
+  }
+});

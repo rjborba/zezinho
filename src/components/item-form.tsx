@@ -15,6 +15,7 @@ import { initialActionState, type ActionState } from "@/lib/action-state";
 import { normalizeMedicationNames } from "@/lib/medication-names";
 import { medicationEditFormData, type MedicationEditSection } from "@/lib/medication-edit-form";
 import type { InventoryItem, RecordKind, StockUnit } from "@/lib/types";
+import { refreshCurrentTime } from "@/lib/use-current-time";
 
 export function ItemForm({
   item,
@@ -60,6 +61,7 @@ export function ItemForm({
           normalizeMedicationNames(formData.getAll("otherNames").map(String), String(formData.get("name") ?? "")),
         );
         setOtherNameDraft("");
+        if (formData.get("stockAdjustment")?.toString().trim()) refreshCurrentTime();
         onSuccess?.(result.message);
       }
       return result;
