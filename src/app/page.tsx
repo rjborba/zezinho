@@ -10,6 +10,7 @@ import { HomeMedicationStockList } from "@/components/home-medication-stock-list
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
 import { TodaySummary } from "@/components/today-summary";
 import { SetupNotice } from "@/components/setup-notice";
+import { getShowGeneralItems } from "@/lib/display-preferences";
 import { getInventory } from "@/lib/inventory";
 import { medicationTitle } from "@/lib/medications";
 import { formatDateOnly, formatQuantity, unitLabel } from "@/lib/units";
@@ -25,7 +26,8 @@ export default function Home() {
 }
 
 async function HomeContent() {
-  const { items, configured, error, nextScheduledEntryAt } = await getInventory();
+  const showGeneralItems = await getShowGeneralItems();
+  const { items, configured, error, nextScheduledEntryAt } = await getInventory(showGeneralItems ? undefined : "medicamento");
   const stockSections = [
     {
       id: "medications-stock-title",
@@ -92,7 +94,7 @@ async function HomeContent() {
         </div>
       </section>
 
-      {stockSections.map((section) => (
+      {stockSections.filter((section) => showGeneralItems || section.singular === "medicamento").map((section) => (
         <section aria-labelledby={section.id} key={section.id}>
           <div className={sectionHeading}>
             <div>

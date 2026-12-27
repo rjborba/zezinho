@@ -17,7 +17,7 @@ export default function MedicationPrintPage() {
 }
 
 async function PrintContent() {
-  const { items, error } = await getInventory();
+  const { items, error } = await getInventory("medicamento");
   if (error || !medicationPrintRows(items).length) {
     return (
       <main className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-3.5 pt-5 pb-[calc(112px+env(safe-area-inset-bottom))] sm:gap-7 sm:px-7">

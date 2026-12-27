@@ -22,10 +22,11 @@ Os nomes abaixo correspondem aos arquivos em `src/components`, salvo indicação
 | `/itens` e `/medicamentos` | `catalog-page`, `catalog-list`, `item-row`, `item-create-dialog`, `item-form`. Carregamento, ativos, busca, estado vazio, arquivados, restauração, cadastro, edição de item, detalhes de medicamento e impressão. |
 | Cadastro e edição de medicamento | `medication-fields`, `medication-dosage-fields`, `medication-names-field`, `medication-schedule-fields`. Produto, marcas, controle especial, frequência, horários, via, período e instruções. Comprimidos têm concentração opcional, associação expansível, quantidade por tomada e confirmação de troca de forma. Outras formas usam unidade explícita para compras e ajustes. |
 | Detalhes em Hoje, catálogo e agenda | `medication-details-dialog`, `medication-calculated-stock`. Contexto da dose, saldo manual ou previsão de comprimidos, referência e memória de cálculo. A edição por seção mantém a concentração opcional e a quantidade por tomada em Posologia. Cadastros legados podem manter os horários em branco ao editar a tomada, com o mesmo tipo e frequência. |
+| `/configuracoes` | `app/configuracoes`. Preferência de exibição dos itens gerais, disponível com o mesmo acesso do app. |
 | `/entradas` | `entry-create-dialog`, `record-type-choice`, `entry-form`, `entry-date-field`, `searchable-item-select`, `medication-summary`, `entry-history`. Saldo inicial por ajuste, compra e ajuste, ausência de opções, busca, data em Recife, agendamentos, edição e exclusão com confirmação. |
 | `/agenda` e `app/@modal/(.)agenda` | `calendar-modal`, `calendar-schedule`, `medication-calendar`. Acesso direto e interceptado, carga, erro, período vazio, dia, semana com rolagem interna, data, próximo horário, doses sem horário e detalhes aninhados. `@modal/default`, `@modal/page` e `@modal/[...catchAll]` liberam o slot sem interface. |
 | `/medicamentos/imprimir` | `medication-print-preview`, `medication-print-sheet`. Preparação, erro, lista vazia, prévia dimensionada, aviso de redução e botão que chama `window.print()`. |
-| PWA | `app/manifest.ts`, metadados e viewport em `app/layout`, ícones e atalhos públicos. Áreas seguras da barra, topo e agenda usam utilitários com `env(safe-area-inset-*)`. A página 404 é a padrão do Next. |
+| PWA | `app/manifest.webmanifest/route`, metadados e viewport em `app/layout`, ícones e atalhos públicos. Áreas seguras da barra, topo e agenda usam utilitários com `env(safe-area-inset-*)`. A página 404 é a padrão do Next. |
 
 ## CSS e medidas dinâmicas
 
@@ -42,3 +43,9 @@ Execute `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noE
 Nos detalhes do medicamento, **Confirmar saldo físico** abre Posologia quando falta uma referência confiável. Para comprimidos com estoque em unidades e posologia diária ou semanal, o campo opcional começa vazio. Informe a contagem atual, inclusive zero ou uma fração com até três casas decimais. Para gravar a contagem, preencha também os horários e a quantidade por tomada. Deixe o campo em branco para salvar apenas a posologia.
 
 A contagem grava um ajuste absoluto em Entradas na mesma transação da edição. Sem contagem, as mudanças que afetam consumo gravam um saldo projetado separado. A edição usa a posologia anterior até o instante da mudança, incluindo a dose marcada para esse instante. A partir daí, a projeção segue a nova posologia. Uma contagem no mesmo instante ou um saldo físico posterior prevalece. Sem checkpoint nos cadastros existentes, os detalhes explicam que a estimativa usa a posologia atual desde o último saldo informado. As versões de posologia ficam disponíveis para consulta.
+
+## Exibição de itens gerais
+
+Em **Configurações**, desligue **Mostrar itens gerais** para ocultar o catálogo, o estoque em Hoje e os fluxos de itens nas Entradas. Entradas mostra os 20 movimentos mais recentes de medicamentos, incluindo os arquivados e os agendados. Links antigos para `/itens` redirecionam para Medicamentos. Ligue a opção para voltar à interface completa.
+
+A configuração vem ligada e fica em um cookie por navegador, com validade de um ano. O servidor aplica a preferência antes de renderizar essas superfícies. O manifesto do PWA acompanha o cookie e é servido sem cache HTTP. O sistema operacional pode manter atalhos de instalações anteriores até atualizar o manifesto. A preferência altera a interface, preservando os registros e as permissões do app.

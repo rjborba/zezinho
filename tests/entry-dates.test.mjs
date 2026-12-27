@@ -529,3 +529,31 @@ test("a count is only effective once its exact database timestamp is reached", (
   assert.equal(before.nextEntryAt, early.created_at);
   assert.equal(summarize([late, early], new Date(atMinute.getTime() + 1)).total, 2);
 });
+
+test("medication-only inventory preserves history when newer general entries fill the shared limit", async () => {
+  const base = { unit: "unidade", medication: null, archived_at: null, created_at: now.toISOString() };
+  const other = { ...base, id: "other", name: "Item geral", kind: "item" };
+  const medication = { ...base, id: "medication", name: "Medicamento ativo", kind: "medicamento" };
+  const archived = { ...medication, id: "archived", name: "Medicamento arquivado", archived_at: now.toISOString() };
+  const movement = (id, item) => ({
+    id, item_id: item.id, items: item, quantity: 1, remaining_quantity: 0, created_at: now.toISOString(),
+  });
+  const rows = Array.from({ length: 21 }, (_, index) => movement(`other-${index}`, other));
+  rows.push(movement("archived-movement", archived), movement("active-movement", medication));
+  const db = inventoryDatabase([other, medication, archived], rows);
+  const { getInventory } = sourceLoader({
+    "next/cache": { cacheLife() {}, cacheTag() {} },
+    "next/server": { connection: async () => {} },
+    "@/lib/db": { getDb: () => db, isDatabaseConfigured: () => true },
+  })("lib/inventory.ts");
+
+  const scoped = await getInventory("medicamento");
+  assert.equal(scoped.error, false);
+  assert.deepEqual(scoped.items.map((item) => item.id), ["medication"]);
+  assert.deepEqual(scoped.archivedItems.map((item) => item.id), ["archived"]);
+  assert.deepEqual(scoped.recentEntries.map((entry) => entry.id), ["archived-movement", "active-movement"]);
+  const full = await getInventory();
+  assert.equal(full.items.length, 2);
+  assert.equal(full.recentEntries.length, 20);
+  assert.ok(full.recentEntries.every((entry) => entry.kind === "item"));
+});

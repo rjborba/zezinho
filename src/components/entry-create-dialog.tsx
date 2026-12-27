@@ -10,10 +10,19 @@ import { Modal } from "@/components/modal";
 import { RecordTypeChoice } from "@/components/record-type-choice";
 import type { InventoryItem, RecordKind, StockEntryType } from "@/lib/types";
 
-export function EntryCreateDialog({ items, disabled }: { items: InventoryItem[]; disabled: boolean }) {
+export function EntryCreateDialog({
+  items,
+  disabled,
+  showGeneralItems,
+}: {
+  items: InventoryItem[];
+  disabled: boolean;
+  showGeneralItems: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [entryType, setEntryType] = useState<StockEntryType>("purchase");
-  const [kind, setKind] = useState<RecordKind | null>(null);
+  const [chosenKind, setKind] = useState<RecordKind | null>(null);
+  const kind = showGeneralItems ? chosenKind : "medicamento";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const availableItems = items.filter((item) => item.kind === kind && !item.archivedAt);
@@ -70,15 +79,17 @@ export function EntryCreateDialog({ items, disabled }: { items: InventoryItem[];
         >
           {kind ? (
             <>
-              <Button
-                variant="ghost"
-                className="min-h-11 px-1 text-muted-foreground"
-                type="button"
-                disabled={busy}
-                onClick={() => setKind(null)}
-              >
-                <ArrowLeft aria-hidden="true" size={18} /> Alterar tipo
-              </Button>
+              {showGeneralItems && (
+                <Button
+                  variant="ghost"
+                  className="min-h-11 px-1 text-muted-foreground"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setKind(null)}
+                >
+                  <ArrowLeft aria-hidden="true" size={18} /> Alterar tipo
+                </Button>
+              )}
               {availableItems.length ? (
                 <EntryForm
                   key={`${kind}-${entryType}`}

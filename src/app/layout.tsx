@@ -14,7 +14,6 @@ export const metadata: Metadata = {
   },
   description: "Controle simples de itens e entradas de estoque.",
   applicationName: "Zezinho",
-  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -31,6 +30,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children, modal }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className={geist.variable}>
+      <head>
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
+      </head>
       <body>{children}{modal}</body>
     </html>
   );

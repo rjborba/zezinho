@@ -7,7 +7,7 @@ import { items, medicationProjectionCheckpoints, medicationScheduleHistory, stoc
 import { entryTime } from "@/lib/entry-dates";
 import { summarizeStockEntries } from "@/lib/inventory-stock";
 import { requireAccess } from "@/lib/require-access";
-import type { InventoryData, StockEntry } from "@/lib/types";
+import type { InventoryData, RecordKind, StockEntry } from "@/lib/types";
 
 const sampleItems: InventoryData["items"] = [
   {
@@ -102,7 +102,7 @@ function groupByItem<Row extends { item_id: string }>(rows: Row[]): Map<string, 
   return grouped;
 }
 
-async function getInventoryRows() {
+async function getInventoryRows(kind?: RecordKind) {
   "use cache";
   cacheLife({
     stale: 3_600,
@@ -142,6 +142,7 @@ async function getInventoryRows() {
       item: { name: items.name, unit: items.unit, kind: items.kind },
     }).from(stockEntries)
       .leftJoin(items, eq(stockEntries.item_id, items.id))
+      .where(kind ? eq(items.kind, kind) : undefined)
       .orderBy(desc(stockEntries.created_at), desc(stockEntries.id))
       .limit(20);
 
@@ -149,17 +150,19 @@ async function getInventoryRows() {
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-export async function getInventory(): Promise<InventoryData> {
+export async function getInventory(kind?: RecordKind): Promise<InventoryData> {
   // Cache the database snapshot, not which entries have already happened.
   // Scheduled entries must activate even when no database write occurs.
   await connection();
   await requireAccess();
 
+  const includesKind = (record: { kind: RecordKind }) => !kind || record.kind === kind;
+
   if (!isDatabaseConfigured()) {
     return {
-      items: sampleItems,
-      archivedItems: sampleArchivedItems,
-      recentEntries: sampleEntries,
+      items: sampleItems.filter(includesKind),
+      archivedItems: sampleArchivedItems.filter(includesKind),
+      recentEntries: sampleEntries.filter(includesKind),
       nextScheduledEntryAt: null,
       configured: false,
       error: false,
@@ -167,13 +170,13 @@ export async function getInventory(): Promise<InventoryData> {
   }
 
   try {
-    const { itemRows, stockRows, historyRows, checkpointRows, entryRows } = await getInventoryRows();
+    const { itemRows, stockRows, historyRows, checkpointRows, entryRows } = await getInventoryRows(kind);
     const stockByItem = groupByItem(stockRows);
     const historyByItem = groupByItem(historyRows);
     const checkpointsByItem = groupByItem(checkpointRows);
     const now = new Date();
     let nextScheduledEntryAt: string | null = null;
-    const allItems = itemRows.map((item) => {
+    const allItems = itemRows.filter(includesKind).map((item) => {
       const entries = (stockByItem.get(item.id) ?? []).map((entry) => ({
         ...entry,
         created_at: normalizeTimestamp(entry.created_at),

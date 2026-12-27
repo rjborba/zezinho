@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 export function inventoryDatabase(itemRows, entryRows = [], onSelect = () => {}) {
   const stockRows = itemRows.flatMap(item =>
@@ -18,13 +19,21 @@ export function inventoryDatabase(itemRows, entryRows = [], onSelect = () => {})
       let query = 0;
       return read({
         select(fields) {
-          const result = [itemRows, stockRows, historyRows, checkpointRows, recentRows][query++];
+          let result = [itemRows, stockRows, historyRows, checkpointRows, recentRows][query++];
           assert.ok(result, "unexpected inventory query");
           return {
             from(table) { onSelect(table, fields); return this; },
             leftJoin() { return this; },
             orderBy() { return this; },
-            limit(count) { assert.equal(count, 20); return this; },
+            where(condition) {
+              if (condition) {
+                const { sql, params } = new PgDialect().sqlToQuery(condition);
+                assert.equal(sql, '"items"."kind" = $1');
+                result = result.filter(({ item }) => item?.kind === params[0]);
+              }
+              return this;
+            },
+            limit(count) { assert.equal(count, 20); result = result.slice(0, count); return this; },
             then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); },
           };
         },

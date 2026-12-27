@@ -21,8 +21,7 @@ export function CalendarSchedule() {
 }
 
 async function CalendarData() {
-  const { items, configured, error, nextScheduledEntryAt } = await getInventory();
-  const medications = items.filter((item) => item.kind === "medicamento");
+  const { items, configured, error, nextScheduledEntryAt } = await getInventory("medicamento");
 
   return (
     <>
@@ -33,7 +32,7 @@ async function CalendarData() {
           Não foi possível carregar os medicamentos. Atualize a página para tentar novamente.
         </div>
       ) : (
-        <MedicationCalendar items={medications} disabled={!configured} />
+        <MedicationCalendar items={items} disabled={!configured} />
       )}
     </>
   );

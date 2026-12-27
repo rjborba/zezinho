@@ -1,23 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { hasAccessSession, requiresAccessPassword, sessionCookie } from "@/lib/access";
+import { generalItemsCookie, showGeneralItemsForCookie } from "@/lib/display-preferences";
 
 export function proxy(request: NextRequest) {
-  if (!requiresAccessPassword()) return NextResponse.next();
-
+  const passwordRequired = requiresAccessPassword();
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  const { pathname } = request.nextUrl;
   const cacheHeaders = { "Cache-Control": "private, no-store" };
-  if (request.nextUrl.pathname !== "/login" && !hasAccessSession(request.cookies.get(sessionCookie)?.value)) {
-    if (request.method !== "GET" && request.method !== "HEAD") {
+  if (passwordRequired && pathname !== "/login" && !hasAccessSession(request.cookies.get(sessionCookie)?.value)) {
+    if (!isRead) {
       return new Response(null, { status: 401, headers: cacheHeaders });
     }
-    const response = NextResponse.redirect(new URL("/login", request.url));
-    response.headers.set("Cache-Control", cacheHeaders["Cache-Control"]);
-    return response;
+    return NextResponse.redirect(new URL("/login", request.url), { headers: cacheHeaders });
   }
 
-  const response = NextResponse.next();
-  response.headers.set("Cache-Control", cacheHeaders["Cache-Control"]);
-  return response;
+  if (isRead && pathname === "/itens" && !showGeneralItemsForCookie(request.cookies.get(generalItemsCookie)?.value)) {
+    return NextResponse.redirect(new URL("/medicamentos", request.url), { headers: cacheHeaders });
+  }
+
+  return passwordRequired ? NextResponse.next({ headers: cacheHeaders }) : NextResponse.next();
 }
 
 export const config = {

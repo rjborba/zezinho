@@ -29,11 +29,10 @@ export function CatalogPage({ kind }: { kind: RecordKind }) {
 }
 
 async function CatalogContent({ kind }: { kind: RecordKind }) {
-  const { items, archivedItems, configured, error, nextScheduledEntryAt } = await getInventory();
+  const { items, archivedItems, configured, error, nextScheduledEntryAt } = await getInventory(kind);
   const plural = kind === "medicamento" ? "medicamentos" : "itens";
   const catalogItems = (records: typeof items): EditableItem[] =>
     records
-      .filter((item) => item.kind === kind)
       .map((item) => ({
         id: item.id,
         name: item.name,

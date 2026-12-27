@@ -8,6 +8,7 @@ import { EntryCreateDialog } from "@/components/entry-create-dialog";
 import { EntryHistory } from "@/components/entry-history";
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
 import { SetupNotice } from "@/components/setup-notice";
+import { getShowGeneralItems } from "@/lib/display-preferences";
 import { getInventory } from "@/lib/inventory";
 
 export default function EntriesPage() {
@@ -21,7 +22,9 @@ export default function EntriesPage() {
 }
 
 async function EntriesContent() {
-  const { items, archivedItems, recentEntries, configured, error, nextScheduledEntryAt } = await getInventory();
+  const showGeneralItems = await getShowGeneralItems();
+  const { items, archivedItems, recentEntries, configured, error, nextScheduledEntryAt } =
+    await getInventory(showGeneralItems ? undefined : "medicamento");
 
   return (
     <>
@@ -31,7 +34,12 @@ async function EntriesContent() {
           <p className="mb-1.5 text-xs font-bold tracking-widest text-primary uppercase">Movimentação</p>
           <h1 className="text-[clamp(1.7rem,7vw,2.2rem)] leading-tight font-bold tracking-[-0.045em]">Entradas</h1>
         </div>
-        <EntryCreateDialog items={items} disabled={!configured || error} />
+        <EntryCreateDialog
+          key={String(showGeneralItems)}
+          items={items}
+          disabled={!configured || error}
+          showGeneralItems={showGeneralItems}
+        />
       </header>
 
       {!configured && <SetupNotice />}

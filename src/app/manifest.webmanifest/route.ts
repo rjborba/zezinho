@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 
-export default function manifest(): MetadataRoute.Manifest {
-  return {
+import { getShowGeneralItems } from "@/lib/display-preferences";
+
+export async function GET() {
+  const showGeneralItems = await getShowGeneralItems();
+  const manifest: MetadataRoute.Manifest = {
     id: "/",
     name: "Zezinho",
     short_name: "Zezinho",
@@ -71,6 +74,13 @@ export default function manifest(): MetadataRoute.Manifest {
           },
         ],
       },
-    ],
+    ].filter((shortcut) => showGeneralItems || shortcut.url !== "/itens"),
   };
+
+  return Response.json(manifest, {
+    headers: {
+      "Content-Type": "application/manifest+json",
+      "Cache-Control": "private, no-store",
+    },
+  });
 }

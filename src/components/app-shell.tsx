@@ -5,6 +5,7 @@ import Image from "next/image";
 import { connection } from "next/server";
 
 import { logoutAction } from "@/app/login/actions";
+import { getShowGeneralItems } from "@/lib/display-preferences";
 import { requiresAccessPassword } from "@/lib/access";
 import { BottomNav } from "@/components/bottom-nav";
 
@@ -19,6 +20,10 @@ async function LogoutControl() {
       </Button>
     </form>
   );
+}
+
+async function AppNavigation() {
+  return <BottomNav showGeneralItems={await getShowGeneralItems()} />;
 }
 
 export function AppShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
@@ -40,7 +45,9 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <main className="flex flex-col gap-5 px-3.5 pt-5 pb-[calc(112px+env(safe-area-inset-bottom))] sm:gap-7 sm:px-7">
         {children}
       </main>
-      <BottomNav />
+      <Suspense>
+        <AppNavigation />
+      </Suspense>
     </div>
   );
 }
