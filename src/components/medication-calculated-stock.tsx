@@ -1,7 +1,7 @@
 "use client";
 
 import { urgencyColors, detailIcon, detailNote } from "@/lib/ui-styles";
-import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react";
 import { Package } from "lucide-react";
 import {
   projectMedicationRestock,
@@ -14,14 +14,41 @@ import { isTablet } from "@/lib/medications";
 import { useCurrentTime } from "@/lib/use-current-time";
 import { formatDate, formatQuantity, unitLabel } from "@/lib/units";
 
-export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: MedicationStock; onConfirmBalance?: () => void }) {
+function StockSection({
+  editButton,
+  urgency,
+  children,
+}: {
+  editButton?: ReactNode;
+  urgency?: keyof typeof urgencyColors | null;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      data-urgency={urgency ?? "normal"}
+      className={`mb-3 rounded-2xl border border-border p-4 ${urgency ? urgencyColors[urgency] : "bg-secondary"}`}
+      aria-label="Saldo"
+    >
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+        <span className={detailIcon}>
+          <Package size={18} aria-hidden="true" />
+        </span>
+        <h3>Saldo</h3>
+        {editButton}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function MedicationCalculatedStock({ item, editButton }: { item: MedicationStock; editButton?: ReactNode }) {
   const now = useCurrentTime();
   if (!item.medication || !isTablet(item.medication)) {
     const scheduled = item.scheduledStockAdjustment;
     return (
-      <section className="mb-3 rounded-2xl border border-border bg-secondary p-4" aria-label="Estoque manual">
-        <h3 className="text-sm font-semibold">Estoque manual</h3>
-        <p>{item.hasEntries ? `${formatQuantity(item.total, item.unit)} ${unitLabel(item.unit)}` : "Sem entrada"}</p>
+      <StockSection editButton={editButton}>
+        <p className="text-lg font-semibold">{item.hasEntries ? `${formatQuantity(item.total, item.unit)} ${unitLabel(item.unit)}` : "Saldo não informado"}</p>
+        <p className={detailNote}>Saldo manual</p>
         {item.stockReferenceAt && <p className={detailNote}>{formatDate(item.stockReferenceAt)}</p>}
         {scheduled && (
           <p className={detailNote}>
@@ -29,7 +56,7 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
             {formatDate(scheduled.effectiveAt)}
           </p>
         )}
-      </section>
+      </StockSection>
     );
   }
   const date = now === null ? null : new Date(now);
@@ -52,17 +79,7 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
       : null;
 
   return (
-    <section
-      data-urgency={urgency ?? "normal"}
-      className={`mb-3 rounded-2xl border border-border p-4 ${urgency ? urgencyColors[urgency] : "bg-secondary"}`}
-      aria-label="Estoque calculado"
-    >
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <span className={detailIcon}>
-          <Package size={18} aria-hidden="true" />
-        </span>
-        <h3>Estoque calculado</h3>
-      </div>
+    <StockSection editButton={editButton} urgency={urgency}>
       {!estimate ? (
         <p className={detailNote} role="status">
           Calculando estoque...
@@ -132,9 +149,6 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
               Saldo de referência: {formatQuantity(item.total, item.unit)} {unitLabel(item.unit, "short", item.total)}.
             </p>
           )}
-          {estimate.reason === "countRequired" && onConfirmBalance && (
-            <Button className="mt-3 min-h-11" type="button" variant="outline" onClick={onConfirmBalance}>Confirmar saldo físico</Button>
-          )}
           {!item.hasEntries && scheduled && (
             <p className={detailNote}>
               Saldo agendado: {formatQuantity(scheduled.quantity, item.unit)} {unitLabel(item.unit)} em{" "}
@@ -184,6 +198,6 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
           </dl>
         </details>
       )}
-    </section>
+    </StockSection>
   );
 }

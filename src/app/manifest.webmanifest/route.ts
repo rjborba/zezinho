@@ -39,18 +39,6 @@ export async function GET() {
     ],
     shortcuts: [
       {
-        name: "Registrar entrada",
-        short_name: "Nova entrada",
-        description: "Registrar uma nova reposição.",
-        url: "/entradas",
-        icons: [
-          {
-            src: "/pwa-icon-192.png",
-            sizes: "192x192",
-          },
-        ],
-      },
-      {
         name: "Ver itens",
         short_name: "Itens",
         description: "Abrir a lista de itens.",

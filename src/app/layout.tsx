@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     default: "Zezinho",
     template: "%s · Zezinho",
   },
-  description: "Controle simples de itens e entradas de estoque.",
+  description: "Controle simples do saldo de medicamentos e itens.",
   applicationName: "Zezinho",
   appleWebApp: {
     capable: true,

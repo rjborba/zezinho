@@ -22,6 +22,7 @@ import {
 
 import { ItemForm } from "@/components/item-form";
 import { MedicationCalculatedStock } from "@/components/medication-calculated-stock";
+import { StockBalanceForm } from "@/components/stock-balance-form";
 import { Modal } from "@/components/modal";
 import type { EditableItem } from "@/components/item-row";
 import type { MedicationEditSection } from "@/lib/medication-edit-form";
@@ -38,6 +39,8 @@ import {
   WEEKDAYS,
 } from "@/lib/medications";
 import { formatDateOnly } from "@/lib/units";
+
+type DetailSection = MedicationEditSection | "balance";
 
 type DetailField = {
   section: MedicationEditSection;
@@ -60,10 +63,10 @@ export function MedicationDetailsDialog({
   doseContext?: { date: string; time: string | null; reason?: string };
   onClose: () => void;
 }) {
-  const [editing, setEditing] = useState<MedicationEditSection | null>(null);
+  const [editing, setEditing] = useState<DetailSection | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const buttons = useRef<Partial<Record<MedicationEditSection, HTMLButtonElement | null>>>({});
+  const buttons = useRef<Partial<Record<DetailSection, HTMLButtonElement | null>>>({});
   const editorFormId = useId();
   const now = useCurrentTime();
   const medication = item.medication;
@@ -138,12 +141,37 @@ export function MedicationDetailsDialog({
       icon: ShieldCheck,
     },
   ];
+  const editingBalance = editing === "balance";
   const selected = fields.find((field) => field.section === editing);
-  const SelectedIcon = selected?.icon ?? Pencil;
+  const editorLabel = editingBalance ? "Saldo" : selected?.label;
+  const SelectedIcon = editingBalance ? Package : (selected?.icon ?? Pencil);
+  const balanceDisabled = disabled || item.archivedAt !== null;
+
+  function editButton(section: DetailSection, label: string, unavailable: boolean) {
+    const editLabel = `Editar ${label.toLocaleLowerCase("pt-BR")}`;
+    return (
+      <button
+        ref={(button) => {
+          buttons.current[section] = button;
+        }}
+        type="button"
+        className="-my-2 -mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-secondary disabled:opacity-50"
+        aria-label={editLabel}
+        title={editLabel}
+        disabled={unavailable}
+        onClick={() => {
+          setMessage("");
+          setEditing(section);
+        }}
+      >
+        <Pencil size={16} aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <Modal title={item.name} variant="details" busy={busy} onClose={onClose}>
-      {selected ? (
+      {editorLabel ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-border px-4 pt-1 pb-3 sm:px-6">
             <Button
@@ -161,30 +189,42 @@ export function MedicationDetailsDialog({
               </span>
               <div>
                 <p>Editar</p>
-                <h3>{selected.label}</h3>
+                <h3>{editorLabel}</h3>
               </div>
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:p-6">
-            {!medication && (
-              <FieldDescription>Complete os dados obrigatórios para salvar este cadastro.</FieldDescription>
+            {editingBalance ? (
+              <StockBalanceForm
+                item={item}
+                formId={editorFormId}
+                disabled={balanceDisabled}
+                onPendingChange={setBusy}
+                onSuccess={finishEditing}
+              />
+            ) : (
+              <>
+                {!medication && (
+                  <FieldDescription>Complete os dados obrigatórios para salvar este cadastro.</FieldDescription>
+                )}
+                <ItemForm
+                  key={editing}
+                  item={item}
+                  formId={editorFormId}
+                  hideActions
+                  section={medication ? selected?.section : undefined}
+                  disabled={disabled}
+                  onPendingChange={setBusy}
+                  onSuccess={finishEditing}
+                />
+              </>
             )}
-            <ItemForm
-              key={editing}
-              item={item}
-              formId={editorFormId}
-              hideActions
-              section={medication ? selected.section : undefined}
-              disabled={disabled}
-              onPendingChange={setBusy}
-              onSuccess={finishEditing}
-            />
           </div>
           <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-card px-4 py-3 sm:px-6 max-sm:[&>button]:flex-1 sm:[&>button]:min-w-36">
             <Button variant="secondary" type="button" disabled={busy} onClick={() => finishEditing()}>
               Cancelar
             </Button>
-            <Button variant="default" type="submit" form={editorFormId} disabled={disabled || busy}>
+            <Button variant="default" type="submit" form={editorFormId} disabled={(editingBalance ? balanceDisabled : disabled) || busy}>
               {busy ? (
                 <LoaderCircle className="animate-spin" size={17} aria-hidden="true" />
               ) : (
@@ -227,13 +267,7 @@ export function MedicationDetailsDialog({
               </div>
             </div>
           )}
-          <MedicationCalculatedStock
-            item={item}
-            onConfirmBalance={disabled ? undefined : () => {
-              setMessage("");
-              setEditing("posology");
-            }}
-          />
+          <MedicationCalculatedStock item={item} editButton={editButton("balance", "Saldo", balanceDisabled)} />
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-6 sm:gap-3">
             {fields
               .filter((field) => field.section !== "dosage" || tablet || medication?.dosage)
@@ -248,22 +282,7 @@ export function MedicationDetailsDialog({
                       <Icon size={18} aria-hidden="true" />
                     </span>
                     <h3>{shortLabel ?? label}</h3>
-                    <button
-                      ref={(button) => {
-                        buttons.current[section] = button;
-                      }}
-                      type="button"
-                      className="-my-2 -mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-secondary disabled:opacity-50"
-                      aria-label={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
-                      title={`Editar ${label.toLocaleLowerCase("pt-BR")}`}
-                      disabled={disabled}
-                      onClick={() => {
-                        setMessage("");
-                        setEditing(section);
-                      }}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                    </button>
+                    {editButton(section, label, disabled)}
                   </div>
                   <p className="text-sm font-semibold whitespace-pre-wrap wrap-anywhere sm:text-base">{value}</p>
                   {section === "form" && derived && medication?.intake && medication.intake.unit !== derived && (

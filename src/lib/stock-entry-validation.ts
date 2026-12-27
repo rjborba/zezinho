@@ -1,5 +1,11 @@
-import { validAmount } from "@/lib/medications";
-import type { StockEntryType } from "@/lib/types";
+import { isTablet, validAmount } from "@/lib/medications";
+import type { InventoryItem, StockEntryType } from "@/lib/types";
+import { isCountUnit } from "@/lib/units";
+
+export function allowsFractionalStockBalance(item: Pick<InventoryItem, "kind" | "unit" | "medication">) {
+  return !isCountUnit(item.unit) || (item.unit === "unidade" && item.kind === "medicamento"
+    && !!item.medication && isTablet(item.medication));
+}
 
 function parseStockBalance(value: FormDataEntryValue | null) {
   const text = String(value ?? "").trim().replace(",", ".");
@@ -7,7 +13,7 @@ function parseStockBalance(value: FormDataEntryValue | null) {
   return text && Number.isFinite(balance) && balance >= 0 ? balance : null;
 }
 
-export function parseTabletStockBalance(value: FormDataEntryValue | null) {
+export function parseCountedStockBalance(value: FormDataEntryValue | null) {
   if (typeof value !== "string" || !/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value.trim())) return null;
   const balance = parseStockBalance(value);
   return balance === 0 || (balance !== null && validAmount(balance)) ? balance : null;

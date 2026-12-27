@@ -58,7 +58,6 @@ export function medicationEditFormData(
   const fields = [...sectionFields[section]];
   if (section === "posology" && isTablet(medication)) {
     fields.push("intakeAmount");
-    if (item.unit === "unidade") fields.push("stockAdjustment");
   }
   for (const key of fields) {
     data.delete(key);

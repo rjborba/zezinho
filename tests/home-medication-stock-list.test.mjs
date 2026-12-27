@@ -43,7 +43,7 @@ const render = (items) => { stateIndex = 0; return renderToStaticMarkup(createEl
 
 test("home medication rows show names, brands, strength and stock without verbose blocks", () => {
   const html = render([item()]);
-  for (const value of ["Aciclovir", "Zovirax · Hervirax", "400 mg", "24", "un.", "Quantidade em estoque:"]) {
+  for (const value of ["Aciclovir", "Zovirax · Hervirax", "400 mg", "24", "un.", "Ver saldo de Aciclovir"]) {
     assert.ok(html.includes(value), value);
   }
   assert.equal((html.match(/<li /g) ?? []).length, 1);
@@ -53,10 +53,10 @@ test("home medication rows show names, brands, strength and stock without verbos
 test("unknown quantities stay distinct from a recorded zero stock", () => {
   const unknown = render([item({ hasEntries: false, total: 0 })]);
   assert.match(unknown, /<strong>—<\/strong>/);
-  assert.match(unknown, /sem entrada/);
+  assert.match(unknown, /saldo não informado/);
   const zero = render([item({ total: 0 })]);
   assert.match(zero, /<strong>0<\/strong>/);
-  assert.doesNotMatch(zero, /sem entrada/);
+  assert.doesNotMatch(zero, /saldo não informado/);
 });
 
 test("association strengths and fractional stock keep their separate units", () => {
@@ -129,10 +129,11 @@ test("the compact balance shows live estimated units and opens an auditable refe
 });
 
 test("Home identifies recorded balances as reference when no estimate is available", () => {
-  assert.match(render([item({ total: 1 })]), /<span>Referência <\/span><strong>1<\/strong>/);
-  assert.match(render([item({ total: 0 })]), /<span>Referência <\/span><strong>0<\/strong>/);
+  assert.match(render([item({ total: 1 }, { productForm: "Comprimido" })]), /<span>Saldo de referência <\/span><strong>1<\/strong>/);
+  assert.match(render([item({ total: 0 }, { productForm: "Comprimido" })]), /<span>Saldo de referência <\/span><strong>0<\/strong>/);
+  assert.match(render([item()]), /<span>Saldo <\/span><strong>24<\/strong>/);
   assert.doesNotMatch(render([item()]), /estimadas|registradas/);
-  assert.doesNotMatch(render([item({ hasEntries: false })]), /<span>Restam /);
+  assert.doesNotMatch(render([item({ hasEntries: false })]), /<span>Saldo /);
 });
 
 test("home displays the current calculated balance, refill date and color band without opening details", () => {
@@ -190,7 +191,7 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     assert.match(html, /<strong>24<\/strong>/);
     assert.match(html, /Acaba em 12 dias</);
     assert.match(html, /Acaba em 07\/11</);
-    assert.doesNotMatch(html, /sem entrada/);
+    assert.doesNotMatch(html, /saldo não informado/);
     openDetails = true;
     assert.match(render([record]), /Doses previstas até o saldo agendado/);
     assert.match(render([record]), /23 un\./);
@@ -198,7 +199,7 @@ test("scheduled closing balances calculate today's stock, with unconfirmed doses
     const unknown = render([{ ...record, medication: { ...medication, intake: undefined } }]);
     assert.match(unknown, /saldo agendado/);
     assert.match(unknown, /23 un\./);
-    assert.doesNotMatch(unknown, /sem entrada|<small>estimadas<\/small>/);
+    assert.doesNotMatch(unknown, /saldo não informado|<small>estimadas<\/small>/);
   } finally { uiNow = null; openDetails = false; }
 });
 

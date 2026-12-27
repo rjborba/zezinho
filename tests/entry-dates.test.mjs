@@ -167,7 +167,7 @@ function actionsFixture(options = {}) {
         limit() { return this; },
         for() { return this; },
         then(resolve, reject) {
-          const rows = table === "items" ? [item] : options.missing ? [] : [previous];
+          const rows = table === "items" ? (options.missingItem ? [] : [item]) : options.missing ? [] : [previous];
           return Promise.resolve(rows).then(resolve, reject);
         },
       };
@@ -187,7 +187,7 @@ function actionsFixture(options = {}) {
           return this;
         },
         where() { return this; },
-        returning: async () => options.updated === false ? [] : [{ id: "entry", statementStartedAt: "2026-10-06 15:00:39.123456+00" }],
+        returning: async () => options.updated === false ? [] : [{ id: "entry" }],
       };
     },
   };
@@ -458,51 +458,59 @@ function posologyForm(balance, overrides = {}) {
   return result;
 }
 
-test("posology writes an optional, exact current adjustment after the regimen in the same transaction", async () => {
-  for (const [input, balance] of [["0", 0], ["12,375", 12.375], [undefined, undefined], ["", undefined], ["  ", undefined]]) {
-    const { actions, writes, invalidations, transactions } = actionsFixture();
-    const result = await actions.updateItemAction({}, posologyForm(input));
-    assert.equal(result.status, "success");
-    assert.deepEqual(writes.map(({ table }) => table), balance === undefined ? ["items"] : ["items", "stock_entries"]);
+test("posology edits save without creating a physical adjustment and reject stale edits", async () => {
+  for (const updated of [true, false]) {
+    const { actions, writes, invalidations, transactions } = actionsFixture({ updated });
+    const result = await actions.updateItemAction({}, posologyForm(undefined, { doseTimes: "20:00" }));
+    assert.equal(result.status, updated ? "success" : "error");
+    assert.deepEqual(writes.map(({ table }) => table), updated ? ["items"] : []);
+    if (updated) assert.deepEqual(writes[0].data.medication.posology.times, ["20:00"]);
     assert.equal(transactions.length, 1);
-    assert.deepEqual(writes[0].data.medication, posologyMedication);
-    if (balance !== undefined) {
-      const { created_at, ...entry } = writes[1].data;
-      const timestampQuery = new PgDialect().sqlToQuery(created_at);
-      assert.match(timestampQuery.sql, /select max\("medication_schedule_history"\."effective_at"\)/);
-      assert.match(timestampQuery.sql, /"effective_at" <= clock_timestamp\(\)/);
-      assert.deepEqual(timestampQuery.params, ["tablet", "2026-10-06 15:00:39.123456+00"]);
-      assert.deepEqual(entry, { item_id: "tablet", entry_type: "adjustment", quantity: 0, remaining_quantity: balance });
-      assert.match(result.message, /ajuste de estoque/i);
-    }
+    assert.deepEqual(invalidations, updated ? ["inventory", "/", "/itens", "/medicamentos", "/agenda", "/entradas"] : []);
+  }
+});
+
+test("a nonempty count sent to the former posology input is redirected to Saldo without writing", async () => {
+  const { actions, writes, invalidations } = actionsFixture();
+  const result = await actions.updateItemAction({}, posologyForm("7"));
+  assert.equal(result.status, "error");
+  assert.match(result.message, /Saldo/);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(invalidations, []);
+});
+
+test("a physical count writes only an absolute adjustment at the database clock", async () => {
+  const tablet = { kind: "medicamento", unit: "unidade", medication: posologyMedication };
+  for (const [item, input, expected] of [[tablet, "0", 0], [tablet, "12,375", 12.375],
+    [{ kind: "item", unit: "ml" }, "0.125", 0.125], [{ kind: "item", unit: "unidade" }, "8", 8]]) {
+    const { actions, writes, invalidations, transactions, form } = actionsFixture({ item });
+    const result = await actions.updateStockBalanceAction({}, form({ unit: item.unit, balance: input }));
+    assert.equal(result.status, "success");
+    assert.equal(transactions.length, 1);
+    assert.equal(writes.length, 1);
+    const { created_at, ...data } = writes[0].data;
+    assert.equal(new PgDialect().sqlToQuery(created_at).sql, "clock_timestamp()");
+    assert.deepEqual({ ...writes[0], data }, { type: "insert", table: "stock_entries",
+      data: { item_id: "item", entry_type: "adjustment", quantity: 0, remaining_quantity: expected } });
     assert.deepEqual(invalidations, ["inventory", "/", "/itens", "/medicamentos", "/agenda", "/entradas"]);
   }
 });
 
-test("invalid or ineligible balances do not save the regimen or an adjustment", async () => {
-  const manual = { ...posologyMedication, productForm: "Creme", intake: undefined };
-  for (const data of [
-    ...["-1", "Infinity", "abc", "0.0001", "1000000000", "0x10", new File(["2"], "saldo.txt")].map((value) => posologyForm(value)),
-    posologyForm("1", { section: "name", intakeAmount: "" }),
-    posologyForm("1", { kind: "item", previousMedication: "" }),
-    posologyForm("1", { unit: "ml", previousUnit: "ml" }),
-    posologyForm("1", { productForm: "Creme", previousMedication: JSON.stringify(manual), intakeAmount: "" }),
-    posologyForm("1", { posologyType: "free", posologyInstructions: "Se necessário" }),
-    posologyForm("1", { doseTimes: "", previousMedication: JSON.stringify({ ...posologyMedication, posology: { ...posologyMedication.posology, times: undefined } }) }),
-    posologyForm("1", { intakeAmount: "", previousMedication: JSON.stringify({ ...posologyMedication, intake: undefined }) }),
-  ]) {
-    const { actions, writes, invalidations } = actionsFixture();
-    assert.equal((await actions.updateItemAction({}, data)).status, "error");
-    assert.deepEqual(writes, []);
-    assert.deepEqual(invalidations, []);
-  }
-});
-
-test("stale updates and failed adjustments leave no committed changes or cache invalidations", async () => {
-  for (const options of [{ updated: false }, { failInsert: true }]) {
-    const { actions, writes, invalidations, transactions } = actionsFixture(options);
-    assert.equal((await actions.updateItemAction({}, posologyForm("2", { doseTimes: "20:00" }))).status, "error");
-    assert.equal(transactions.length, 1);
+test("invalid, archived, stale or failed counts leave inventory and cache untouched", async () => {
+  const cases = [
+    ...["", "-1", "Infinity", "abc", "0.0001", "1000000000", "0x10", new File(["2"], "saldo.txt")]
+      .map((balance) => [{}, { unit: "ml", balance }]),
+    [{ item: { unit: "gotas", kind: "medicamento", medication: { productForm: "Gotas" } } }, { unit: "gotas", balance: "0.5" }],
+    [{ item: { unit: "unidade", kind: "medicamento", medication: {} } }, { unit: "unidade", balance: "0.5" }],
+    [{ item: { unit: "unidade" } }, { unit: "unidade", balance: "0.5" }],
+    [{ item: { archived_at: now.toISOString() } }, { unit: "ml", balance: "2" }],
+    [{ missingItem: true }, { unit: "ml", balance: "2" }],
+    [{}, { unit: "unidade", balance: "2" }],
+    [{ failInsert: true }, { unit: "ml", balance: "2" }],
+  ];
+  for (const [options, input] of cases) {
+    const { actions, writes, invalidations, form } = actionsFixture(options);
+    assert.equal((await actions.updateStockBalanceAction({}, form(input))).status, "error");
     assert.deepEqual(writes, []);
     assert.deepEqual(invalidations, []);
   }

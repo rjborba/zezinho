@@ -1,5 +1,3 @@
-import { medicationStockPerDose } from "@/lib/medication-stock";
-import { parseTabletStockBalance } from "@/lib/stock-entry-validation";
 import { ADMINISTRATION_ROUTES, dosageComponents, isTablet, TABLET_DOSAGE_UNITS, validAmount, MAX_DOSAGE_COMPONENTS } from "@/lib/medications";
 import { isCountUnit } from "@/lib/units";
 import { medicationNamesError, normalizeMedicationNames } from "@/lib/medication-names";
@@ -31,7 +29,7 @@ function medicationForWrite(previous: StoredMedication): MedicationDetails {
   return medication;
 }
 
-type CatalogResult = { data: CatalogRecord; initialStock?: number; stockAdjustment?: number } | { error: string };
+type CatalogResult = { data: CatalogRecord; initialStock?: number } | { error: string };
 
 function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
@@ -49,11 +47,11 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (kind !== "item" && kind !== "medicamento") return { error: "Escolha Item ou Medicamento." };
   const units: readonly string[] = kind === "item" ? UNITS : MEDICATION_STOCK_UNITS;
   if (!units.includes(unit)) return { error: "Escolha uma unidade de estoque válida." };
-  const adjustment = formData.get("stockAdjustment");
-  const hasAdjustment = adjustment !== null && (typeof adjustment !== "string" || adjustment.trim() !== "");
-  const adjustmentUnavailable = { error: "O ajuste nesta tela exige posologia com horários e estoque automático em comprimidos." };
+  const previousCount = formData.get("stockAdjustment");
+  if (previousCount !== null && (typeof previousCount !== "string" || previousCount.trim())) {
+    return { error: "Informe a contagem na seção Saldo do medicamento." };
+  }
   if (kind === "item") {
-    if (hasAdjustment) return adjustmentUnavailable;
     return { data: { name, kind, unit: unit as StockUnit, medication: null } };
   }
 
@@ -205,7 +203,7 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   const intakeAmount = field("intakeAmount");
   const intakeUnit = field("intakeUnit");
   if ((intakeAmount || intakeUnit) && (!tablet || (previous && section !== "posology"))) {
-    return { error: "Revise a forma e a posologia. O estoque manual é atualizado em Entradas." };
+    return { error: "Revise a forma e a posologia. Informe a contagem na seção Saldo do medicamento." };
   }
   if (tablet && (!previous || intakeAmount || intakeUnit)) {
     const amount = Number(intakeAmount.replace(",", "."));
@@ -217,17 +215,6 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   }
 
   const data: CatalogRecord = { name, kind, unit: unit as StockUnit, ...specialControl, medication };
-  if (hasAdjustment) {
-    if (!previous || section !== "posology" || medication.posology.type === "free" || !medication.posology.times
-      || !medicationStockPerDose(medication, data.unit)) {
-      return adjustmentUnavailable;
-    }
-    const stockAdjustment = parseTabletStockBalance(adjustment);
-    if (stockAdjustment === null) {
-      return { error: "Informe um saldo igual ou maior que zero, com até 3 casas decimais." };
-    }
-    return { data, stockAdjustment };
-  }
   const balance = field("initialStock");
   if (!balance) return { data };
   const initialStock = Number(balance.replace(",", "."));

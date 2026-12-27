@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Home, PackagePlus, Pill } from "lucide-react";
+import { CalendarDays, Home, Pill } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 const links = [
   { href: "/", label: "Hoje", icon: Home },
   { href: "/medicamentos", label: "Medicamentos", icon: Pill },
-  { href: "/entradas", label: "Entrada", icon: PackagePlus },
 ];
 
 export function BottomNav() {

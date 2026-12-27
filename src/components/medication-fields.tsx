@@ -141,7 +141,7 @@ export function MedicationFields({
               <input type="hidden" name="unit" value="unidade" />
             ) : (
               <Field>
-                <Label htmlFor={id + "-stock"}>Unidade para compras e ajustes</Label>
+                <Label htmlFor={id + "-stock"}>Unidade de estoque</Label>
                 <NativeSelect
                   id={id + "-stock"}
                   name="unit"
@@ -161,7 +161,7 @@ export function MedicationFields({
               </Field>
             ))}
           {!section && existingUnit && <input type="hidden" name="unit" value={existingUnit} />}
-          {!section && <FieldDescription>Registre o saldo inicial em Entradas → Ajustar estoque.</FieldDescription>}
+          {!section && <FieldDescription>Após cadastrar, informe a contagem na seção Saldo do medicamento.</FieldDescription>}
         </FormSection>
       )}
 
@@ -187,22 +187,6 @@ export function MedicationFields({
             posologyType={frequency}
             setPosologyType={setFrequency}
           />
-          {section === "posology" && tablet && unit === "unidade" && (frequency === "daily" || frequency === "weekly") && (
-            <Field className="border-t border-border pt-4">
-              <Label htmlFor={id + "-stock-adjustment"}>Saldo total em comprimidos (opcional)</Label>
-              <Input
-                id={id + "-stock-adjustment"}
-                name="stockAdjustment"
-                {...amountProps}
-                min="0"
-                aria-describedby={id + "-stock-adjustment-hint"}
-              />
-              <FieldDescription id={id + "-stock-adjustment-hint"}>
-                Conte todos os comprimidos que tem agora, incluindo frações. O saldo informado vira a nova
-                referência da estimativa. É um ajuste de estoque, não é uma compra.
-              </FieldDescription>
-            </Field>
-          )}
         </FormSection>
       )}
     </fieldset>

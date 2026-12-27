@@ -22,7 +22,7 @@ function load(path) {
   runInThisContext(`(function(require, module, exports) { ${compiled}\n})`)((specifier) => {
     if (specifier === "@/lib/use-current-time") return { useCurrentTime: () => uiNow, refreshCurrentTime() { clockRefreshes += 1; } };
     if (specifier === "react") return { ...require("react"), useActionState: (action, initial) => { submit = action; return [initial, () => {}, false]; } };
-    if (specifier === "@/app/actions") return { createItemAction() {}, updateItemAction: async (_previous, data) => { savedForm = data; return saveResult; }, setItemArchivedAction() {} };
+    if (specifier === "@/app/actions") return { createItemAction() {}, updateItemAction: async (_previous, data) => { savedForm = data; return saveResult; }, updateStockBalanceAction: async (_previous, data) => { savedForm = data; return saveResult; }, setItemArchivedAction() {} };
     if (specifier === "react-dom") return { ...require("react-dom"), useFormStatus: () => ({ pending: false }) };
     if (specifier.startsWith("@/lib/")) return load(`${specifier.slice(2)}.ts`);
     if (specifier.startsWith("@/components/")) return load(`${specifier.slice(2)}.tsx`);
@@ -152,7 +152,7 @@ test("agenda details retain the selected dose context without changing the curre
   assert.match(html, /aria-label="Dose selecionada"/);
   assert.match(html, /27 de outubro de 2026/);
   assert.match(html, /08:00 · Recife/);
-  assert.match(html, /aria-label="Estoque calculado"/);
+  assert.match(html, /aria-label="Saldo"/);
   assert.match(html, /Editar posologia/);
   assert.doesNotMatch(html, /<form/);
 });
@@ -207,7 +207,7 @@ test("details show live calculated stock, remaining days and run-out date instea
     uiNow = Date.parse("2026-10-27T21:00:00-03:00");
     assert.match(renderStock(stockRecord()), /<strong>21 un\.<\/strong>/);
     const details = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: stockRecord(), disabled: false, onClose() {} }));
-    assert.match(details, /aria-label="Estoque calculado"/);
+    assert.match(details, /aria-label="Saldo"/);
     assert.match(details, /<strong>21 un\.<\/strong>/);
     const empty = renderStock(stockRecord({ total: 1 }));
     assert.match(empty, /Estoque esgotado/);
@@ -221,7 +221,7 @@ test("stock detail distinguishes missing entries, unconfirmed consumption and as
   try {
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     const noEntries = renderStock(stockRecord({ total: 0, hasEntries: false, stockReferenceAt: null }));
-    assert.match(noEntries, /Registre uma entrada ou ajuste/);
+    assert.match(noEntries, /Informe o saldo contado/);
     assert.doesNotMatch(noEntries, /Saldo estimado agora|Saldo de referência|Restam 0 dias/);
     const medication = stockRecord().medication;
     for (const details of [{ ...medication, intake: undefined }, { ...medication, posology: { type: "free", instructions: "Se necessário" } }]) {
@@ -488,38 +488,31 @@ test("details show an unknown intake even when a legacy deduction is present", (
   assert.doesNotMatch(html, /Desconto registrado|0,5 comprimido por tomada/);
 });
 
-test("posology alone offers an empty optional count for tablet stock in units", () => {
+test("posology edits omit the physical count field", () => {
   const record = stockRecord();
-  const render = (item, section) => renderToStaticMarkup(createElement(ItemForm, { item, section }));
-  const html = render(record, "posology");
-  const input = html.match(/<input [^>]*name="stockAdjustment"[^>]*>/)?.[0];
-  assert.ok(input);
-  assert.match(input, /min="0"/);
-  assert.match(input, /step="0.001"/);
-  assert.doesNotMatch(input, /required|value="[^"]+"/);
-  assert.match(html, /opcional/i);
-  assert.match(html, /conte.*comprimidos/i);
-  assert.match(html, /não é uma compra/i);
-  assert.match(html, /nova referência/i);
-  for (const excluded of [
-    render(record, "period"),
-    render(undefined),
-    render({ ...record, unit: "ml" }, "posology"),
-    render({ ...record, medication: { ...record.medication, productForm: "Creme" } }, "posology"),
-    render({ ...record, medication: { ...record.medication, posology: { type: "free", instructions: "Se necessário" } } }, "posology"),
-  ]) assert.doesNotMatch(excluded, /name="stockAdjustment"/);
+  const html = renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
+  assert.doesNotMatch(html, /name="stockAdjustment"|name="balance"/);
+  assert.equal(medicationEditFormData(record, "posology", form({ stockAdjustment: "3" })).has("stockAdjustment"), false);
 });
 
-test("the posology editor forwards the counted balance without copying it to other sections", async () => {
+test("the separate count starts empty, explains its effect and refreshes the clock", async () => {
   const record = stockRecord();
-  renderToStaticMarkup(createElement(ItemForm, { item: record, section: "posology" }));
+  const { StockBalanceForm } = load("components/stock-balance-form.tsx");
+  const render = (item) => renderToStaticMarkup(createElement(StockBalanceForm, {
+    item, formId: "test-balance", onPendingChange() {}, onSuccess() {},
+  }));
+  const html = render(record);
+  const input = html.match(/<input [^>]*name="balance"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.match(input, /inputMode="decimal"/i);
+  assert.match(input, /required/);
+  assert.match(input, /value=""/);
+  assert.match(html, /Não confirma/);
+  assert.match(render({ ...record, unit: "gotas" }), /inputMode="numeric"/i);
   const previousRefreshes = clockRefreshes;
-  await submit({}, form({ posologyType: "daily", stockAdjustment: "0" }));
-  assert.equal(savedForm.get("stockAdjustment"), "0");
+  await submit({}, form({ balance: "0" }));
+  assert.equal(savedForm.get("balance"), "0");
   assert.equal(clockRefreshes, previousRefreshes + 1);
-  await submit({}, form({ posologyType: "daily", stockAdjustment: "" }));
-  assert.equal(clockRefreshes, previousRefreshes + 2);
-  assert.equal(medicationEditFormData(record, "name", form({ stockAdjustment: "3" })).has("stockAdjustment"), false);
 });
 
 test("historical gaps show an estimate and a future unestimable change offers a physical count", () => {
@@ -533,12 +526,12 @@ test("historical gaps show an estimate and a future unestimable change offers a 
     const render = (item) => renderToStaticMarkup(createElement(MedicationDetailsDialog, { item, disabled: false, onClose() {} }));
     const html = render(record);
     assert.match(html, /Estimativa pela posologia atual desde o último saldo informado/);
-    assert.doesNotMatch(html, /Confirmar saldo físico/);
+    assert.match(html, /aria-label="Editar saldo"/);
     const blocked = render({ ...record, projectionCheckpoints: [{
       effectiveAt: "2026-10-27T15:00:00-03:00", quantity: null, stockReferenceAt: referenceAt, stockReferenceQuantity: 23, unit: "unidade",
     }] });
     assert.match(blocked, /última mudança de posologia/);
-    assert.match(blocked, /<button[^>]*>Confirmar saldo físico<\/button>/);
+    assert.match(blocked, /aria-label="Editar saldo"/);
   } finally {
     uiNow = null;
   }

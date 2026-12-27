@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 
 import type { ActionState } from "@/lib/action-state";
@@ -9,7 +9,7 @@ import { getDb, isDatabaseConfigured } from "@/lib/db";
 import { items, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
 import { isTablet } from "@/lib/medications";
 import { entryTimestampForUpdate, formatEntryDateTime, parseEntryDateTime } from "@/lib/entry-dates";
-import { parseStockEntryAmounts, parseTabletStockBalance } from "@/lib/stock-entry-validation";
+import { allowsFractionalStockBalance, parseCountedStockBalance, parseStockEntryAmounts } from "@/lib/stock-entry-validation";
 import { requireAccess } from "@/lib/require-access";
 import { isCountUnit } from "@/lib/units";
 
@@ -27,6 +27,71 @@ function configurationError(): ActionState {
     status: "error",
     message: "Conecte o PostgreSQL antes de salvar.",
   };
+}
+
+function insertCurrentStockAdjustment(
+  writer: Pick<ReturnType<typeof getDb>, "insert">,
+  itemId: string,
+  balance: number,
+) {
+  return writer.insert(stockEntries).values({
+    item_id: itemId,
+    entry_type: "adjustment",
+    quantity: 0,
+    remaining_quantity: balance,
+    created_at: sql`clock_timestamp()`,
+  });
+}
+
+export async function updateStockBalanceAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAccess();
+  if (!isDatabaseConfigured()) return configurationError();
+
+  const itemId = String(formData.get("itemId") ?? "");
+  if (!itemId) return { status: "error", message: "Item não encontrado." };
+  const balance = parseCountedStockBalance(formData.get("balance"));
+  if (balance === null) {
+    return { status: "error", message: "Informe um saldo igual ou maior que zero, com até 3 casas decimais." };
+  }
+
+  let result: ActionState;
+  try {
+    result = await getDb().transaction(async (tx): Promise<ActionState> => {
+      // Serialize with regimen changes and other counts before taking the reference time.
+      const [item] = await tx
+        .select({ unit: items.unit, kind: items.kind, medication: items.medication, archived_at: items.archived_at })
+        .from(items)
+        .where(eq(items.id, itemId))
+        .for("no key update");
+
+      if (!item) return { status: "error", message: "Item não encontrado." };
+      if (item.archived_at) return { status: "error", message: "Desarquive o cadastro antes de informar o saldo." };
+      if (item.unit !== formData.get("unit")) {
+        return { status: "error", message: "A unidade do saldo mudou. Atualize a página e confira a contagem." };
+      }
+      if (!allowsFractionalStockBalance(item) && !Number.isInteger(balance)) {
+        return { status: "error", message: "Use números inteiros para unidades ou gotas." };
+      }
+
+      await insertCurrentStockAdjustment(tx, itemId, balance);
+      return { status: "success", message: "Saldo atualizado." };
+    });
+  } catch {
+    return { status: "error", message: "Não foi possível salvar o saldo. Tente novamente." };
+  }
+
+  if (result.status !== "success") return result;
+
+  updateTag("inventory");
+  revalidatePath("/");
+  revalidatePath("/itens");
+  revalidatePath("/medicamentos");
+  revalidatePath("/agenda");
+  revalidatePath("/entradas");
+  return result;
 }
 
 export async function createItemAction(
@@ -48,10 +113,7 @@ export async function createItemAction(
       await getDb().transaction(async (tx) => {
         const [item] = await tx.insert(items).values(parsed.data).returning({ id: items.id });
         // The schedule trigger runs after INSERT. now() would predate that snapshot.
-        await tx.insert(stockEntries).values({
-          item_id: item.id, entry_type: "adjustment", quantity: 0,
-          remaining_quantity: initialStock, created_at: sql`clock_timestamp()`,
-        });
+        await insertCurrentStockAdjustment(tx, item.id, initialStock);
       });
     }
   } catch (error) {
@@ -90,7 +152,6 @@ export async function updateItemAction(
   const parsed = parseCatalogForm(formData, { preserveMissingTimes });
   if ("error" in parsed) return { status: "error", message: parsed.error };
 
-  const { stockAdjustment } = parsed;
   try {
     // Reject stale section saves instead of overwriting another edit or
     // clearing a mapping that has since been confirmed.
@@ -98,38 +159,20 @@ export async function updateItemAction(
     const db = getDb();
     const update = (writer: Pick<typeof db, "update">) => writer
       .update(items)
-      .set(stockAdjustment === undefined ? parsed.data : { medication: parsed.data.medication })
+      .set(parsed.data)
       .where(and(
         eq(items.id, itemId),
         eq(items.kind, parsed.data.kind),
         previous ? sql`${items.medication} = ${String(previous)}::jsonb and ${items.unit} = ${String(formData.get("previousUnit"))}` : undefined,
-        stockAdjustment !== undefined ? isNull(items.archived_at) : undefined,
         preserveMissingTimes ? sql`${items.medication}->'posology' = ${JSON.stringify(parsed.data.medication?.posology)}::jsonb` : undefined,
       ))
-      .returning({ id: items.id, statementStartedAt: sql<string>`statement_timestamp()::text` });
+      .returning({ id: items.id });
     const [updated] = parsed.data.kind !== "medicamento"
       ? await update(db)
       : await db.transaction(async (tx) => {
         // Acquire the write lock before the statement that sets the effective time.
         await tx.select({ id: items.id }).from(items).where(eq(items.id, itemId)).for("no key update");
-        const rows = await update(tx);
-        if (rows[0] && stockAdjustment !== undefined) {
-          await tx.insert(stockEntries).values({
-            item_id: itemId,
-            entry_type: "adjustment",
-            quantity: 0,
-            remaining_quantity: stockAdjustment,
-            // Match the version written by this update, if it created one.
-            created_at: sql`coalesce((
-              select max(${medicationScheduleHistory.effective_at})
-              from ${medicationScheduleHistory}
-              where ${medicationScheduleHistory.item_id} = ${itemId}
-                and ${medicationScheduleHistory.effective_at} >= ${rows[0].statementStartedAt}::timestamptz
-                and ${medicationScheduleHistory.effective_at} <= clock_timestamp()
-            ), clock_timestamp())`,
-          });
-        }
-        return rows;
+        return update(tx);
       });
     if (!updated) return { status: "error", message: previous ? "Cadastro alterado. Atualize a página e tente novamente." : "Item não encontrado." };
   } catch (error) {
@@ -145,9 +188,6 @@ export async function updateItemAction(
   revalidatePath("/medicamentos");
   revalidatePath("/agenda");
   revalidatePath("/entradas");
-  if (stockAdjustment !== undefined) {
-    return { status: "success", message: "Ajuste de estoque registrado." };
-  }
   return { status: "success", message: parsed.data.kind === "medicamento" ? "Medicamento atualizado." : "Item atualizado." };
 }
 
@@ -296,7 +336,7 @@ export async function updateEntryAction(
 
       const tabletAdjustment = entryType === "adjustment" && item.kind === "medicamento" && item.unit === "unidade"
         && item.medication && isTablet(item.medication);
-      if (tabletAdjustment && parseTabletStockBalance(formData.get("remainingQuantity")) === null) {
+      if (tabletAdjustment && parseCountedStockBalance(formData.get("remainingQuantity")) === null) {
         return { status: "error", message: "Informe um saldo igual ou maior que zero, com até 3 casas decimais." };
       }
       if (isCountUnit(item.unit) && !tabletAdjustment && (!Number.isInteger(quantity) || !Number.isInteger(remainingQuantity))) {

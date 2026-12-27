@@ -3,10 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/ui/feedback";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Boxes, PackagePlus, Pill, Sparkles } from "lucide-react";
+import { ArrowRight, Boxes, Pill, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
 import { HomeMedicationStockList } from "@/components/home-medication-stock-list";
+import { ItemStockBalance } from "@/components/item-stock-balance";
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
 import { TodaySummary } from "@/components/today-summary";
 import { SetupNotice } from "@/components/setup-notice";
@@ -57,13 +58,13 @@ async function HomeContent() {
         </div>
       )}
 
-      <section aria-labelledby="quick-actions-title">
+      <section aria-labelledby="today-title">
         <div className={sectionHeading}>
-          <h1 id="quick-actions-title" className="text-2xl font-bold tracking-tight">
+          <h1 id="today-title" className="text-2xl font-bold tracking-tight">
             Hoje
           </h1>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           {!error && (
             <TodaySummary
               items={stockSections[0].items.map(
@@ -78,22 +79,9 @@ async function HomeContent() {
               )}
             />
           )}
-          <Link
-            className="grid min-h-[76px] grid-cols-[auto_1fr_auto] items-center gap-3 rounded-[20px] bg-primary p-4 text-white shadow-sm transition-transform active:scale-[0.985] [&_small]:block [&_small]:text-white/80"
-            href="/entradas"
-          >
-            <span className="grid size-11 place-items-center rounded-xl bg-white/15">
-              <PackagePlus aria-hidden="true" size={24} strokeWidth={2.2} />
-            </span>
-            <span>
-              <strong>Registrar entrada</strong>
-              <small>Adicionar ao estoque</small>
-            </span>
-            <ArrowRight aria-hidden="true" size={20} />
-          </Link>
           {showGeneralItems && (
             <Link
-              className="grid min-h-[76px] grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring sm:col-span-2"
+              className="grid min-h-[76px] grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
               href="/itens"
             >
               <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
@@ -114,7 +102,7 @@ async function HomeContent() {
               <p>
                 {section.singular === "medicamento"
                   ? "Estimativas por urgência de reposição"
-                  : "Compra mais recente + o que ainda restava"}
+                  : "Saldo manual"}
               </p>
             </div>
             <Link href={section.href} aria-label={`Ver cadastro de ${section.title.toLocaleLowerCase("pt-BR")}`}>
@@ -144,16 +132,11 @@ async function HomeContent() {
                           "Sem reposição"
                         )}
                       </p>
-                      <p>
-                        {item.averagePerDay !== null
-                          ? `Consumo médio: ${formatQuantity(item.averagePerDay, item.unit)} ${unitLabel(item.unit, "short", item.averagePerDay)}/dia`
-                          : "Média disponível após a próxima compra"}
-                      </p>
+                      {item.averagePerDay !== null && (
+                        <p>Consumo médio: {formatQuantity(item.averagePerDay, item.unit)} {unitLabel(item.unit, "short", item.averagePerDay)}/dia</p>
+                      )}
                     </div>
-                    <p className="grid max-w-28 text-right text-primary tabular-nums wrap-anywhere [&>strong]:text-xl [&>span]:text-xs">
-                      <strong>{item.hasEntries ? formatQuantity(item.total, item.unit) : "—"}</strong>
-                      <span>{item.hasEntries ? unitLabel(item.unit, "short", item.total) : "sem entrada"}</span>
-                    </p>
+                    <ItemStockBalance item={item} disabled={!configured || error} />
                   </article>
                 ))}
               </div>
@@ -168,7 +151,6 @@ async function HomeContent() {
                 )}
               </span>
               <h3>Comece cadastrando um {section.singular}</h3>
-              <p>Cadastre o primeiro {section.singular} para depois registrar as entradas.</p>
               <Button asChild variant="secondary">
                 <Link href={section.createHref}>Cadastrar primeiro {section.singular}</Link>
               </Button>

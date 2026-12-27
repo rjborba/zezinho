@@ -26,6 +26,7 @@ async function renderHome(showGeneralItems) {
     "@/lib/access": { requiresAccessPassword: () => true },
     "@/lib/display-preferences": { getShowGeneralItems: async () => showGeneralItems },
     "@/lib/inventory": { getInventory: async () => ({ items: [], configured: true, error: false }) },
+    "@/components/item-stock-balance": { ItemStockBalance: empty },
     "@/components/home-medication-stock-list": { HomeMedicationStockList: empty },
     "@/components/scheduled-entry-refresh": { ScheduledEntryRefresh: empty },
     "@/components/today-summary": { TodaySummary: empty },
@@ -55,13 +56,14 @@ async function renderHome(showGeneralItems) {
   return new Response(stream).text();
 }
 
-test("a barra inferior tem os mesmos quatro destinos nos dois estados da preferência", async () => {
+test("a barra inferior tem os mesmos três destinos nos dois estados da preferência", async () => {
   for (const showGeneralItems of [true, false]) {
     const html = await renderHome(showGeneralItems);
     const nav = html.match(/<nav\b[^>]*aria-label="Navegação principal"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]), [
-      "/", "/medicamentos", "/entradas", "/agenda",
+      "/", "/medicamentos", "/agenda",
     ]);
+    assert.doesNotMatch(html, /href="\/entradas"|Registrar entrada/);
     assert.match(nav, /href="\/agenda"[^>]*aria-haspopup="dialog"[^>]*data-scroll="false"/);
   }
 });

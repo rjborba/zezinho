@@ -9,6 +9,7 @@ import { Archive, ArchiveRestore, LoaderCircle, Pencil, Pill } from "lucide-reac
 
 import { setItemArchivedAction } from "@/app/actions";
 import { ItemForm } from "@/components/item-form";
+import { ItemStockBalance } from "@/components/item-stock-balance";
 import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
 import { MedicationCommercialNames } from "@/components/medication-commercial-names";
 import { SpecialControlBadge } from "@/components/special-control-badge";
@@ -148,6 +149,7 @@ export function ItemRow({ item, disabled = false }: { item: EditableItem; disabl
           </p>
         </div>
         <div className="relative z-1 ml-auto flex shrink-0 items-center gap-1.5">
+          {!isMedication && <ItemStockBalance item={item} disabled={disabled || editing} />}
           {!isMedication && (
             <Button
               variant="outline"

@@ -178,7 +178,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
   const unavailable = (message: string): MedicationStockEstimate => ({ status: "unavailable", message });
   const countRequired = (message: string): MedicationStockEstimate => ({ status: "unavailable", message, reason: "countRequired" });
   if (item.kind !== "medicamento" || !item.medication || !isTablet(item.medication)) {
-    return unavailable("Estoque manual. Consulte as entradas e os ajustes.");
+    return unavailable("Saldo manual. Confira a quantidade em estoque.");
   }
   const scheduled = !item.hasEntries ? item.scheduledStockAdjustment : undefined;
   let referenceAt = scheduled?.effectiveAt ?? item.stockReferenceAt ?? item.lastRestockedAt;
@@ -191,7 +191,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
   if (Number.isFinite(current) && countDoses(item.medication, current, current, false, false) === null) {
     return unavailable("Revise a frequência, os horários e o período da posologia.");
   }
-  if ((!item.hasEntries && !scheduled) || !referenceAt) return countRequired("Registre uma entrada ou ajuste para calcular o estoque estimado.");
+  if ((!item.hasEntries && !scheduled) || !referenceAt) return countRequired("Informe o saldo contado para calcular a estimativa.");
   let reference = entryTime(referenceAt);
   // Only today's expected closing balance may be projected back to now. Do not
   // treat distant adjustments or future purchases as current stock.
@@ -210,7 +210,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
   let projectedReference = false;
   if (checkpoint) {
     if (checkpoint.quantity === null || checkpoint.unit !== item.unit) {
-      return countRequired("Não há saldo estimável na última mudança de posologia. Confirme o saldo físico.");
+      return countRequired("Não há saldo estimável na última mudança de posologia. Informe o saldo contado agora.");
     }
     if (Number.isFinite(checkpoint.quantity) && checkpoint.quantity >= 0
       && checkpoint.stockReferenceQuantity === referenceQuantity && checkpoint.stockReferenceAt

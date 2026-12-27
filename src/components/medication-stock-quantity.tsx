@@ -19,7 +19,8 @@ export function MedicationStockQuantity({
   const estimated = estimate?.status === "estimated";
   const quantity = estimated ? estimate.remaining : item.total;
   const hasQuantity = estimated || item.hasEntries;
-  const remainingLabel = !estimated ? "Referência" : quantity === 1 ? "Resta" : "Restam";
+  const tablet = item.medication && isTablet(item.medication);
+  const balanceLabel = !estimated && tablet ? "Saldo de referência" : "Saldo";
   const scheduled = item.scheduledStockAdjustment;
   const dateLabel = forecast?.status === "estimated" ? forecast.lastCoveredDate?.split("-").reverse().join("/") : null;
   const daysLeft = estimated && estimate.exhausted ? 0 : forecast?.status === "estimated" ? forecast.daysLeft : null;
@@ -46,7 +47,7 @@ export function MedicationStockQuantity({
           ? "Suficiente até o fim do tratamento"
           : forecast?.status === "ended"
             ? "Período de uso encerrado"
-            : item.medication?.posology?.type === "free" && isTablet(item.medication)
+            : item.medication?.posology?.type === "free" && tablet
               ? "Uso se necessário · sem previsão"
               : estimate?.status === "unavailable" && estimate.reason === "countRequired"
                 ? "Saldo físico a confirmar"
@@ -63,7 +64,7 @@ export function MedicationStockQuantity({
       type="button"
       className={`relative z-1 min-h-11 max-w-[126px] rounded-lg p-1 text-right leading-snug wrap-anywhere hover:bg-black/5 sm:max-w-48 ${!coverageLabel ? "[&_strong]:text-lg" : ""} ${estimated && estimate.exhausted ? "text-destructive" : ""}`}
       onClick={onOpen}
-      aria-label={`Ver estoque de ${item.name}: ${coverageLabel ? `${coverageLabel}. ` : ""}${hasQuantity ? `${remainingLabel.toLocaleLowerCase("pt-BR")} ${formatQuantity(quantity, item.unit)} ${unitLabel(item.unit)}` : scheduled ? "saldo agendado" : "sem entrada"}${endLabel ? `. ${endLabel}` : ""}`}
+      aria-label={`Ver saldo de ${item.name}: ${coverageLabel ? `${coverageLabel}. ` : ""}${hasQuantity ? `${balanceLabel.toLocaleLowerCase("pt-BR")} ${formatQuantity(quantity, item.unit)} ${unitLabel(item.unit)}` : scheduled ? "saldo agendado" : "saldo não informado"}${endLabel ? `. ${endLabel}` : ""}`}
       aria-haspopup="dialog"
     >
       {coverageLabel && (
@@ -72,11 +73,10 @@ export function MedicationStockQuantity({
         </strong>
       )}
       <span className="block text-xs tabular-nums [&>strong]:mr-1" data-slot="home-stock-balance">
-        <span className="sr-only">Quantidade em estoque: </span>
-        {hasQuantity && !coverageLabel && <span>{remainingLabel} </span>}
+        {hasQuantity && !coverageLabel && <span>{balanceLabel} </span>}
         <strong>{hasQuantity ? formatQuantity(quantity, item.unit) : "—"}</strong>
         <span>
-          {hasQuantity ? unitLabel(item.unit, "short", quantity) : scheduled ? "saldo agendado" : "sem entrada"}
+          {hasQuantity ? unitLabel(item.unit, "short", quantity) : scheduled ? "saldo agendado" : "saldo não informado"}
         </span>
       </span>
       {endLabel && (
