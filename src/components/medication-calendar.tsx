@@ -311,7 +311,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                   : "Cadastre os dias e horários para ver as doses aqui."}
               </span>
             </p>
-            <Link href="/medicamentos">Ver cadastro</Link>
+            <Link href="/#medicamentos">Ver medicamentos em Hoje</Link>
           </div>
         )}
 

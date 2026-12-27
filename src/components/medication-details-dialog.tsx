@@ -4,7 +4,7 @@ import { detailIcon, detailNote } from "@/lib/ui-styles";
 import { Button } from "@/components/ui/button";
 import { Feedback } from "@/components/ui/feedback";
 import { FieldDescription } from "@/components/ui/field";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { ItemArchiveForm } from "@/components/item-archive-form";
 import { ItemForm } from "@/components/item-form";
 import { MedicationCalculatedStock } from "@/components/medication-calculated-stock";
 import { StockBalanceForm } from "@/components/stock-balance-form";
@@ -57,11 +58,15 @@ export function MedicationDetailsDialog({
   disabled,
   doseContext,
   onClose,
+  canArchive = false,
+  fallbackFocus,
 }: {
   item: EditableItem;
   disabled: boolean;
   doseContext?: { date: string; time: string | null; reason?: string };
   onClose: () => void;
+  canArchive?: boolean;
+  fallbackFocus?: RefObject<HTMLElement | null>;
 }) {
   const [editing, setEditing] = useState<DetailSection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -158,7 +163,7 @@ export function MedicationDetailsDialog({
         className="-my-2 -mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-secondary disabled:opacity-50"
         aria-label={editLabel}
         title={editLabel}
-        disabled={unavailable}
+        disabled={unavailable || busy}
         onClick={() => {
           setMessage("");
           setEditing(section);
@@ -170,7 +175,7 @@ export function MedicationDetailsDialog({
   }
 
   return (
-    <Modal title={item.name} variant="details" busy={busy} onClose={onClose}>
+    <Modal title={item.name} variant="details" busy={busy} onClose={onClose} fallbackFocus={fallbackFocus}>
       {editorLabel ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-border px-4 pt-1 pb-3 sm:px-6">
@@ -333,6 +338,11 @@ export function MedicationDetailsDialog({
               "Sem reposição"
             )}
           </p>
+          {canArchive && (
+            <div className="mt-4 flex justify-end border-t border-border pt-3">
+              <ItemArchiveForm item={item} disabled={disabled} onPendingChange={setBusy} />
+            </div>
+          )}
         </div>
       )}
     </Modal>

@@ -112,7 +112,7 @@ export function EntryCreateDialog({
                       : "Cadastre ou desarquive um item antes de registrar uma entrada."}
                   </p>
                   <Link
-                    href={kind === "medicamento" ? "/medicamentos#novo-medicamento" : "/itens#novo-item"}
+                    href={kind === "medicamento" ? "/#novo-medicamento" : "/itens#novo-item"}
                     onClick={() => setOpen(false)}
                   >
                     Ir para o cadastro <ArrowRight aria-hidden="true" size={18} />

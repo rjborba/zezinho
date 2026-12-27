@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { Field, Label } from "@/components/ui/field";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Archive } from "lucide-react";
 
 import { ItemRow, type EditableItem } from "@/components/item-row";
@@ -13,78 +13,60 @@ import { Modal } from "@/components/modal";
 import { matchesCatalogSearch } from "@/lib/catalog-search";
 import type { RecordKind } from "@/lib/types";
 
+export function ArchivedCatalogButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <Button
+      variant="outline"
+      className="min-h-11 px-2 text-xs text-muted-foreground"
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onClick}
+    >
+      <Archive aria-hidden="true" size={17} />
+      Arquivados ({count})
+    </Button>
+  );
+}
+
 export function CatalogList({
   items,
   archivedItems,
-  kind,
   disabled,
 }: {
   items: EditableItem[];
   archivedItems: EditableItem[];
-  kind: RecordKind;
   disabled: boolean;
 }) {
-  const [query, setQuery] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const searchId = useId();
-  const singular = kind === "medicamento" ? "medicamento" : "item";
-  const plural = kind === "medicamento" ? "medicamentos" : "itens";
-  const titleId = `active-${plural}-title`;
-  const filteredItems = items.filter((item) => matchesCatalogSearch(item, query));
 
   return (
     <>
-      <section aria-labelledby={titleId}>
+      <section aria-labelledby="active-itens-title">
         <div className={sectionHeading}>
           <div>
-            <h2 id={titleId}>Ativos</h2>
-            <p role="status">
-              {filteredItems.length} {filteredItems.length === 1 ? singular : plural}
-            </p>
+            <h2 id="active-itens-title">Ativos</h2>
+            <p role="status">{items.length} {items.length === 1 ? "item" : "itens"}</p>
           </div>
-          <Button
-            variant="outline"
-            className="min-h-11 px-2 text-xs text-muted-foreground"
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setArchiveOpen(true)}
-          >
-            <Archive aria-hidden="true" size={17} />
-            Arquivados ({archivedItems.length})
-          </Button>
+          <ArchivedCatalogButton count={archivedItems.length} onClick={() => setArchiveOpen(true)} />
         </div>
-        {kind === "medicamento" && (
-          <Field className="mb-4">
-            <Label htmlFor={searchId}>Buscar medicamento ativo</Label>
-            <Input
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Nome, princípio ativo ou marca"
-            />
-          </Field>
-        )}
-        {filteredItems.length > 0 ? (
+        {items.length > 0 ? (
           <div className={listSurface}>
-            {filteredItems.map((item) => (
+            {items.map((item) => (
               <ItemRow key={item.id} item={item} disabled={disabled} />
             ))}
           </div>
         ) : (
-          <Placeholder>
-            {query.trim() ? `Nenhum ${singular} ativo encontrado.` : `Nenhum ${singular} ativo.`}
-          </Placeholder>
+          <Placeholder>Nenhum item ativo.</Placeholder>
         )}
       </section>
       {archiveOpen && (
-        <ArchivedCatalog items={archivedItems} kind={kind} disabled={disabled} onClose={() => setArchiveOpen(false)} />
+        <ArchivedCatalog items={archivedItems} kind="item" disabled={disabled} onClose={() => setArchiveOpen(false)} />
       )}
     </>
   );
 }
 
-function ArchivedCatalog({
+export function ArchivedCatalog({
   items,
   kind,
   disabled,
@@ -97,6 +79,7 @@ function ArchivedCatalog({
 }) {
   const [query, setQuery] = useState("");
   const searchId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const singular = kind === "medicamento" ? "medicamento" : "item";
   const plural = kind === "medicamento" ? "medicamentos" : "itens";
   const filteredItems = items.filter((item) => matchesCatalogSearch(item, query));
@@ -109,6 +92,7 @@ function ArchivedCatalog({
       <Field className="mb-4">
         <Label htmlFor={searchId}>Buscar {singular} arquivado</Label>
         <Input
+          ref={searchRef}
           id={searchId}
           type="search"
           value={query}
@@ -122,7 +106,12 @@ function ArchivedCatalog({
       {filteredItems.length > 0 ? (
         <div className={listSurface}>
           {filteredItems.map((item) => (
-            <ItemRow key={item.id} item={item} disabled={disabled} />
+            <ItemRow
+              key={item.id}
+              item={item}
+              disabled={disabled}
+              fallbackFocus={searchRef}
+            />
           ))}
         </div>
       ) : (

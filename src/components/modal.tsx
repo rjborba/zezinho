@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
@@ -14,6 +14,7 @@ export function Modal({
   closeLabel = "Fechar modal",
   variant = "default",
   onClose,
+  fallbackFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -23,6 +24,7 @@ export function Modal({
   closeLabel?: string;
   variant?: "default" | "create" | "details";
   onClose: () => void;
+  fallbackFocus?: RefObject<HTMLElement | null>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -30,12 +32,14 @@ export function Modal({
   useEffect(() => {
     const dialog = dialogRef.current;
     const opener = document.activeElement;
+    const fallback = fallbackFocus?.current;
     dialog?.showModal();
     return () => {
       dialog?.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      else if (fallback?.isConnected) fallback.focus();
     };
-  }, []);
+  }, [fallbackFocus]);
 
   return (
     <dialog

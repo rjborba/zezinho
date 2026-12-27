@@ -3,10 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/ui/feedback";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Boxes, Pill, Sparkles } from "lucide-react";
+import { ArrowRight, Boxes, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
-import { HomeMedicationStockList } from "@/components/home-medication-stock-list";
+import { HomeMedicationStockSection } from "@/components/home-medication-stock-section";
 import { ItemStockBalance } from "@/components/item-stock-balance";
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
 import { TodaySummary } from "@/components/today-summary";
@@ -28,25 +28,11 @@ export default function Home() {
 
 async function HomeContent() {
   const showGeneralItems = await getShowGeneralItems();
-  const { items, configured, error, nextScheduledEntryAt } = await getInventory(showGeneralItems ? undefined : "medicamento");
-  const stockSections = [
-    {
-      id: "medications-stock-title",
-      title: "Medicamentos",
-      singular: "medicamento",
-      href: "/medicamentos",
-      createHref: "/medicamentos#novo-medicamento",
-      items: items.filter((item) => item.kind === "medicamento"),
-    },
-    {
-      id: "items-stock-title",
-      title: "Itens",
-      singular: "item",
-      href: "/itens",
-      createHref: "/itens#novo-item",
-      items: items.filter((item) => item.kind === "item"),
-    },
-  ];
+  const { items, archivedItems, configured, error, nextScheduledEntryAt } =
+    await getInventory(showGeneralItems ? undefined : "medicamento");
+  const medications = items.filter((item) => item.kind === "medicamento");
+  const generalItems = items.filter((item) => item.kind === "item");
+  const disabled = !configured || error;
 
   return (
     <>
@@ -67,7 +53,7 @@ async function HomeContent() {
         <div className="grid gap-3">
           {!error && (
             <TodaySummary
-              items={stockSections[0].items.map(
+              items={medications.map(
                 ({ id, name, kind, medication, requiresSpecialControl, archivedAt }) => ({
                   id,
                   name,
@@ -94,70 +80,62 @@ async function HomeContent() {
         </div>
       </section>
 
-      {stockSections.filter((section) => showGeneralItems || section.singular === "medicamento").map((section) => (
-        <section aria-labelledby={section.id} key={section.id}>
+      <HomeMedicationStockSection
+        items={medications}
+        archivedItems={archivedItems.filter((item) => item.kind === "medicamento")}
+        disabled={disabled}
+      />
+
+      {showGeneralItems && (
+        <section aria-labelledby="items-stock-title">
           <div className={sectionHeading}>
             <div>
-              <h2 id={section.id}>{section.title}</h2>
-              <p>
-                {section.singular === "medicamento"
-                  ? "Estimativas por urgência de reposição"
-                  : "Saldo manual"}
-              </p>
+              <h2 id="items-stock-title">Itens</h2>
+              <p>Saldo manual</p>
             </div>
-            <Link href={section.href} aria-label={`Ver cadastro de ${section.title.toLocaleLowerCase("pt-BR")}`}>
-              Ver cadastro
-            </Link>
+            <Link href="/itens" aria-label="Ver cadastro de itens">Ver cadastro</Link>
           </div>
 
-          {section.items.length > 0 ? (
-            section.singular === "medicamento" ? (
-              <HomeMedicationStockList items={section.items} disabled={!configured || error} />
-            ) : (
-              <div className={listSurface}>
-                {section.items.map((item) => (
-                  <article className="flex min-h-[76px] items-center gap-3 p-4" key={item.id}>
-                    <div className={itemAvatar} aria-hidden="true">
-                      {item.name.charAt(0).toLocaleUpperCase("pt-BR")}
-                    </div>
-                    <div className="min-w-0 flex-1 wrap-anywhere [&>h3]:font-bold [&>p]:mt-1 [&>p]:text-xs [&>p]:text-muted-foreground">
-                      <h3>{medicationTitle(item.name, item.medication)}</h3>
-                      <p>
-                        {item.lastRestockedAt ? (
-                          <>
-                            Última reposição:{" "}
-                            <time dateTime={item.lastRestockedAt}>{formatDateOnly(item.lastRestockedAt)}</time>
-                          </>
-                        ) : (
-                          "Sem reposição"
-                        )}
-                      </p>
-                      {item.averagePerDay !== null && (
-                        <p>Consumo médio: {formatQuantity(item.averagePerDay, item.unit)} {unitLabel(item.unit, "short", item.averagePerDay)}/dia</p>
+          {generalItems.length > 0 ? (
+            <div className={listSurface}>
+              {generalItems.map((item) => (
+                <article className="flex min-h-[76px] items-center gap-3 p-4" key={item.id}>
+                  <div className={itemAvatar} aria-hidden="true">
+                    {item.name.charAt(0).toLocaleUpperCase("pt-BR")}
+                  </div>
+                  <div className="min-w-0 flex-1 wrap-anywhere [&>h3]:font-bold [&>p]:mt-1 [&>p]:text-xs [&>p]:text-muted-foreground">
+                    <h3>{medicationTitle(item.name, item.medication)}</h3>
+                    <p>
+                      {item.lastRestockedAt ? (
+                        <>
+                          Última reposição:{" "}
+                          <time dateTime={item.lastRestockedAt}>{formatDateOnly(item.lastRestockedAt)}</time>
+                        </>
+                      ) : (
+                        "Sem reposição"
                       )}
-                    </div>
-                    <ItemStockBalance item={item} disabled={!configured || error} />
-                  </article>
-                ))}
-              </div>
-            )
+                    </p>
+                    {item.averagePerDay !== null && (
+                      <p>Consumo médio: {formatQuantity(item.averagePerDay, item.unit)} {unitLabel(item.unit, "short", item.averagePerDay)}/dia</p>
+                    )}
+                  </div>
+                  <ItemStockBalance item={item} disabled={disabled} />
+                </article>
+              ))}
+            </div>
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-[22px] border border-dashed border-input bg-card p-6 text-center [&>h3]:font-bold [&>p]:max-w-sm [&>p]:text-sm [&>p]:text-muted-foreground">
               <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
-                {section.singular === "medicamento" ? (
-                  <Pill aria-hidden="true" size={24} />
-                ) : (
-                  <Sparkles aria-hidden="true" size={24} />
-                )}
+                <Sparkles aria-hidden="true" size={24} />
               </span>
-              <h3>Comece cadastrando um {section.singular}</h3>
+              <h3>Comece cadastrando um item</h3>
               <Button asChild variant="secondary">
-                <Link href={section.createHref}>Cadastrar primeiro {section.singular}</Link>
+                <Link href="/itens#novo-item">Cadastrar primeiro item</Link>
               </Button>
             </div>
           )}
         </section>
-      ))}
+      )}
     </>
   );
 }

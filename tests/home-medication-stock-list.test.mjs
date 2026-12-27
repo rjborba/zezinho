@@ -26,7 +26,7 @@ function loadSource(path) {
     if (specifier.startsWith("@/lib/")) return loadSource(`${specifier.slice(2)}.ts`);
     if (specifier.startsWith("@/components/")) return loadSource(`${specifier.slice(2)}.tsx`);
     if (["clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier)) return require(specifier);
-    assert.ok(["react/jsx-runtime", "react", "lucide-react"].includes(specifier), specifier);
+    assert.ok(["react/jsx-runtime", "react", "react-dom", "lucide-react"].includes(specifier), specifier);
     return require(specifier);
   }, result, result.exports);
   modules.set(path, result.exports);

@@ -466,7 +466,7 @@ test("posology edits save without creating a physical adjustment and reject stal
     assert.deepEqual(writes.map(({ table }) => table), updated ? ["items"] : []);
     if (updated) assert.deepEqual(writes[0].data.medication.posology.times, ["20:00"]);
     assert.equal(transactions.length, 1);
-    assert.deepEqual(invalidations, updated ? ["inventory", "/", "/itens", "/medicamentos", "/agenda", "/entradas"] : []);
+    assert.deepEqual(invalidations, updated ? ["inventory", "/", "/itens", "/medicamentos/imprimir", "/agenda", "/entradas"] : []);
   }
 });
 
@@ -492,7 +492,7 @@ test("a physical count writes only an absolute adjustment at the database clock"
     assert.equal(new PgDialect().sqlToQuery(created_at).sql, "clock_timestamp()");
     assert.deepEqual({ ...writes[0], data }, { type: "insert", table: "stock_entries",
       data: { item_id: "item", entry_type: "adjustment", quantity: 0, remaining_quantity: expected } });
-    assert.deepEqual(invalidations, ["inventory", "/", "/itens", "/medicamentos", "/agenda", "/entradas"]);
+    assert.deepEqual(invalidations, ["inventory", "/", "/itens", "/medicamentos/imprimir", "/agenda", "/entradas"]);
   }
 });
 

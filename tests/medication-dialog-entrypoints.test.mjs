@@ -80,11 +80,26 @@ test("Home name and balance open the shared dialog using the current complete in
   const details = render([updated], true).find((node) => node.type === f.MedicationDetailsDialog);
   assert.equal(details.props.item, updated);
   assert.equal(details.props.disabled, true);
+  assert.equal(details.props.canArchive, true);
   details.props.onClose();
   assert.ok(!render().some((node) => node.type === f.MedicationDetailsDialog));
   render().find((node) => node.type?.name === "MedicationStockQuantity").props.onOpen();
   assert.equal(render().find((node) => node.type === f.MedicationDetailsDialog).props.item, item);
   assert.ok(!render([]).some((node) => node.type === f.MedicationDetailsDialog));
+});
+
+test("Hoje searches the existing stock rows by brand and ingredient, with no stock requirement", () => {
+  const f = fixture();
+  const { HomeMedicationStockList } = f.load("components/home-medication-stock-list.tsx");
+  const noStock = { ...item, id: "other", name: "Fórmula", total: 0, hasEntries: false,
+    medication: { ...medication, otherNames: ["Marca Única"],
+      dosage: { components: [{ ingredient: "Ácido", amount: 10, unit: "mg" }] } },
+  };
+  for (const query of ["  marca unica ", "ACIDO"]) {
+    const rows = nodes(f.render(HomeMedicationStockList, { items: [item, noStock], query }));
+    assert.ok(rows.some((node) => node.props?.["aria-label"] === "Ver detalhes de Fórmula"));
+    assert.ok(!rows.some((node) => node.props?.["aria-label"] === "Ver detalhes de Medicamento"));
+  }
 });
 
 test("agenda reuses details for timed and untimed doses, preserves the view, and updates the selected record", () => {

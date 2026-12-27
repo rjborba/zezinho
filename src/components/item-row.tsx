@@ -3,11 +3,10 @@
 import { detailTrigger, itemAvatar } from "@/lib/ui-styles";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
-import { useFormStatus } from "react-dom";
-import { Archive, ArchiveRestore, LoaderCircle, Pencil, Pill } from "lucide-react";
+import { useState, type RefObject } from "react";
+import { Pencil, Pill } from "lucide-react";
 
-import { setItemArchivedAction } from "@/app/actions";
+import { ItemArchiveForm } from "@/components/item-archive-form";
 import { ItemForm } from "@/components/item-form";
 import { ItemStockBalance } from "@/components/item-stock-balance";
 import { MedicationDetailsDialog } from "@/components/medication-details-dialog";
@@ -38,41 +37,15 @@ export type EditableItem = Pick<
   | "scheduledStockAdjustment"
 >;
 
-function ArchiveButton({
+export function ItemRow({
   item,
-  disabled,
-  compact = false,
+  disabled = false,
+  fallbackFocus,
 }: {
   item: EditableItem;
-  disabled: boolean;
-  compact?: boolean;
+  disabled?: boolean;
+  fallbackFocus?: RefObject<HTMLElement | null>;
 }) {
-  const { pending } = useFormStatus();
-  const archived = item.archivedAt !== null;
-  const Icon = archived ? ArchiveRestore : Archive;
-  const label = archived ? "Desarquivar" : "Arquivar";
-
-  return (
-    <Button
-      variant="outline"
-      size={compact ? "icon" : "default"}
-      className={archived ? "text-primary" : "text-muted-foreground"}
-      type="submit"
-      disabled={disabled || pending}
-      aria-label={`${label} ${item.name}`}
-      title={`${label} ${item.name}`}
-    >
-      {pending ? (
-        <LoaderCircle className="animate-spin" aria-hidden="true" size={17} />
-      ) : (
-        <Icon aria-hidden="true" size={17} />
-      )}
-      <span className={compact ? "sr-only" : undefined}>{label}</span>
-    </Button>
-  );
-}
-
-export function ItemRow({ item, disabled = false }: { item: EditableItem; disabled?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const now = useCurrentTime();
@@ -165,15 +138,23 @@ export function ItemRow({ item, disabled = false }: { item: EditableItem; disabl
               Editar
             </Button>
           )}
-          <form action={setItemArchivedAction}>
-            <input type="hidden" name="itemId" value={item.id} />
-            <input type="hidden" name="shouldArchive" value={String(item.archivedAt === null)} />
-            <ArchiveButton item={item} disabled={disabled || editing} compact={isMedication} />
-          </form>
+          <ItemArchiveForm
+            item={item}
+            disabled={disabled || editing}
+            compact={isMedication}
+            onSubmit={fallbackFocus ? () => fallbackFocus.current?.focus() : undefined}
+          />
         </div>
       </div>
       {editing && <div id={editId}>{editForm}</div>}
-      {detailsOpen && <MedicationDetailsDialog item={item} disabled={disabled} onClose={() => setDetailsOpen(false)} />}
+      {detailsOpen && (
+        <MedicationDetailsDialog
+          item={item}
+          disabled={disabled}
+          fallbackFocus={fallbackFocus}
+          onClose={() => setDetailsOpen(false)}
+        />
+      )}
     </article>
   );
 }

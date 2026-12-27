@@ -13,6 +13,15 @@ import { allowsFractionalStockBalance, parseCountedStockBalance, parseStockEntry
 import { requireAccess } from "@/lib/require-access";
 import { isCountUnit } from "@/lib/units";
 
+function revalidateInventory() {
+  updateTag("inventory");
+  revalidatePath("/");
+  revalidatePath("/itens");
+  revalidatePath("/medicamentos/imprimir");
+  revalidatePath("/agenda");
+  revalidatePath("/entradas");
+}
+
 function isUniqueViolation(error: unknown): boolean {
   const cause = typeof error === "object" && error !== null && "cause" in error
     ? error.cause
@@ -85,12 +94,7 @@ export async function updateStockBalanceAction(
 
   if (result.status !== "success") return result;
 
-  updateTag("inventory");
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
+  revalidateInventory();
   return result;
 }
 
@@ -123,12 +127,7 @@ export async function createItemAction(
     return { status: "error", message: "Não foi possível cadastrar. Tente novamente." };
   }
 
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
-  updateTag("inventory");
+  revalidateInventory();
   return { status: "success", message: `${name} foi cadastrado.` };
 }
 
@@ -182,12 +181,7 @@ export async function updateItemAction(
     return { status: "error", message: "Não foi possível salvar a alteração." };
   }
 
-  updateTag("inventory");
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
+  revalidateInventory();
   return { status: "success", message: parsed.data.kind === "medicamento" ? "Medicamento atualizado." : "Item atualizado." };
 }
 
@@ -272,12 +266,7 @@ export async function createEntryAction(
 
   if (result.status !== "success") return result;
 
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
-  updateTag("inventory");
+  revalidateInventory();
   return result;
 }
 
@@ -366,12 +355,7 @@ export async function updateEntryAction(
 
   if (result.status !== "success") return result;
 
-  updateTag("inventory");
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
+  revalidateInventory();
   return result;
 }
 
@@ -388,12 +372,7 @@ export async function deleteEntryAction(formData: FormData): Promise<void> {
     return;
   }
 
-  updateTag("inventory");
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
+  revalidateInventory();
 }
 
 export async function setItemArchivedAction(formData: FormData): Promise<void> {
@@ -414,10 +393,5 @@ export async function setItemArchivedAction(formData: FormData): Promise<void> {
     return;
   }
 
-  revalidatePath("/");
-  revalidatePath("/itens");
-  revalidatePath("/medicamentos");
-  revalidatePath("/agenda");
-  revalidatePath("/entradas");
-  updateTag("inventory");
+  revalidateInventory();
 }

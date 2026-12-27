@@ -17,15 +17,17 @@ export function ItemCreateDialog({ kind, disabled }: { kind: RecordKind; disable
     <div className="contents">
       <Button
         id={kind === "medicamento" ? "novo-medicamento" : "novo-item"}
-        variant="default"
+        variant={kind === "medicamento" ? "secondary" : "default"}
         type="button"
+        aria-haspopup="dialog"
         disabled={disabled}
         onClick={() => {
           setMessage("");
           setOpen(true);
         }}
       >
-        <Plus aria-hidden="true" size={20} /> Adicionar
+        <Plus aria-hidden="true" size={20} />
+        {kind === "medicamento" ? "Novo medicamento" : "Adicionar"}
       </Button>
       {message && (
         <Feedback status="success" className="basis-full" role="status">

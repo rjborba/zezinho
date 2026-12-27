@@ -33,7 +33,7 @@ async function PrintContent() {
             : "Nenhum medicamento ativo para imprimir."}
         </p>
         <Button asChild variant="secondary">
-          <Link href="/medicamentos">Voltar para Medicamentos</Link>
+          <Link href="/#medicamentos">Voltar para Hoje</Link>
         </Button>
       </main>
     );

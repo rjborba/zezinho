@@ -69,8 +69,8 @@ export function MedicationPrintPreview({ children }: { children: ReactNode }) {
   return (
     <main className={`${styles.page} mx-auto max-w-[850px] px-4 py-6`}>
       <div className="mb-5 print:hidden">
-        <Link href="/medicamentos" className="inline-flex items-center gap-1.5 font-semibold text-primary">
-          <ArrowLeft size={18} aria-hidden="true" /> Medicamentos
+        <Link href="/#medicamentos" className="inline-flex items-center gap-1.5 font-semibold text-primary">
+          <ArrowLeft size={18} aria-hidden="true" /> Voltar para Hoje
         </Link>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 font-semibold">
           <p>Uma folha A4 · Todos os medicamentos ativos</p>

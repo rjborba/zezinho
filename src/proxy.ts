@@ -15,8 +15,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url), { headers: cacheHeaders });
   }
 
-  if (isRead && pathname === "/itens" && !showGeneralItemsForCookie(request.cookies.get(generalItemsCookie)?.value)) {
-    return NextResponse.redirect(new URL("/medicamentos", request.url), { headers: cacheHeaders });
+  const hiddenItems = pathname === "/itens" &&
+    !showGeneralItemsForCookie(request.cookies.get(generalItemsCookie)?.value);
+  if (isRead && (pathname === "/medicamentos" || hiddenItems)) {
+    // Keep Location fragment-free so old #novo-medicamento links retain their target.
+    return NextResponse.redirect(new URL("/", request.url), { headers: cacheHeaders });
   }
 
   return passwordRequired ? NextResponse.next({ headers: cacheHeaders }) : NextResponse.next();

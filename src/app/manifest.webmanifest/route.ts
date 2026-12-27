@@ -37,7 +37,7 @@ export async function GET() {
         purpose: "maskable",
       },
     ],
-    shortcuts: [
+    shortcuts: showGeneralItems ? [
       {
         name: "Ver itens",
         short_name: "Itens",
@@ -50,19 +50,7 @@ export async function GET() {
           },
         ],
       },
-      {
-        name: "Ver medicamentos",
-        short_name: "Medicamentos",
-        description: "Abrir a lista de medicamentos.",
-        url: "/medicamentos",
-        icons: [
-          {
-            src: "/pwa-icon-192.png",
-            sizes: "192x192",
-          },
-        ],
-      },
-    ].filter((shortcut) => showGeneralItems || shortcut.url !== "/itens"),
+    ] : [],
   };
 
   return Response.json(manifest, {
