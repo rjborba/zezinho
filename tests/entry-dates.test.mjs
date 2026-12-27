@@ -187,7 +187,7 @@ function actionsFixture(options = {}) {
           return this;
         },
         where() { return this; },
-        returning: async () => options.updated === false ? [] : [{ id: "entry" }],
+        returning: async () => options.updated === false ? [] : [{ id: "entry", statementStartedAt: "2026-10-06 15:00:39.123456+00" }],
       };
     },
   };
@@ -464,11 +464,14 @@ test("posology writes an optional, exact current adjustment after the regimen in
     const result = await actions.updateItemAction({}, posologyForm(input));
     assert.equal(result.status, "success");
     assert.deepEqual(writes.map(({ table }) => table), balance === undefined ? ["items"] : ["items", "stock_entries"]);
-    assert.equal(transactions.length, balance === undefined ? 0 : 1);
+    assert.equal(transactions.length, 1);
     assert.deepEqual(writes[0].data.medication, posologyMedication);
     if (balance !== undefined) {
       const { created_at, ...entry } = writes[1].data;
-      assert.equal(new PgDialect().sqlToQuery(created_at).sql, "clock_timestamp()");
+      const timestampQuery = new PgDialect().sqlToQuery(created_at);
+      assert.match(timestampQuery.sql, /select max\("medication_schedule_history"\."effective_at"\)/);
+      assert.match(timestampQuery.sql, /"effective_at" <= clock_timestamp\(\)/);
+      assert.deepEqual(timestampQuery.params, ["tablet", "2026-10-06 15:00:39.123456+00"]);
       assert.deepEqual(entry, { item_id: "tablet", entry_type: "adjustment", quantity: 0, remaining_quantity: balance });
       assert.match(result.message, /ajuste de estoque/i);
     }

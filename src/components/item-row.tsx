@@ -33,6 +33,7 @@ export type EditableItem = Pick<
   | "hasEntries"
   | "stockReferenceAt"
   | "medicationHistory"
+  | "projectionCheckpoints"
   | "scheduledStockAdjustment"
 >;
 

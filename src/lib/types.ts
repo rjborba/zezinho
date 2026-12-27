@@ -40,9 +40,18 @@ export type InventoryItem = {
   lastRestockedAt: string | null;
   stockReferenceAt?: string | null;
   scheduledStockAdjustment?: { quantity: number; effectiveAt: string };
+  projectionCheckpoints?: MedicationProjectionCheckpoint[];
   medicationHistory?: MedicationScheduleVersion[];
   archivedAt: string | null;
   createdAt: string;
+};
+
+export type MedicationProjectionCheckpoint = {
+  effectiveAt: string;
+  quantity: number | null;
+  unit: StockUnit;
+  stockReferenceAt: string | null;
+  stockReferenceQuantity: number | null;
 };
 
 export type MedicationScheduleVersion = {

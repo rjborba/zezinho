@@ -83,6 +83,8 @@ test("normal catalog edits leave the separate database special-control flag unto
     "@/lib/catalog-validation": { parseCatalogForm: () => ({ data: payload }) },
     "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
       insert() { return { values: async (data) => { updated = data; } }; },
+      transaction(work) { return work(this); },
+      select() { return { from() { return this; }, where() { return this; }, for: async () => [] }; },
       update() { return {
         set(data) { updated = data; return this; },
         where() { return this; },
@@ -104,6 +106,8 @@ test("catalog actions save explicit special-control choices and preserve omitted
     "next/cache": { revalidatePath() {}, updateTag() {} },
     "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
       insert() { return { values: async (data) => { saved = data; } }; },
+      transaction(work) { return work(this); },
+      select() { return { from() { return this; }, where() { return this; }, for: async () => [] }; },
       update() { return {
         set(data) { saved = data; return this; },
         where() { return this; },

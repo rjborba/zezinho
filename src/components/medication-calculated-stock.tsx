@@ -111,7 +111,9 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
             {estimate.exhausted ? "Estoque estimado esgotado. " : ""}
             {estimate.scheduledReference
               ? "Projeção com base no saldo agendado e nos horários cadastrados."
-              : "Estimativa pelos horários cadastrados."}{" "}
+              : estimate.projectedReference
+                ? "Estimativa a partir do saldo projetado na mudança de posologia."
+                : "Estimativa pela posologia atual desde o último saldo informado."}{" "}
             Não confirma que as doses foram administradas.
           </p>
           {forecast?.status === "estimated" && !estimate.exhausted && !forecast.lastCoveredDate && (
@@ -146,7 +148,7 @@ export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: Me
           <summary>Ver cálculo do estoque</summary>
           <dl>
             <div>
-              <dt>Saldo de referência</dt>
+              <dt>{estimated && estimate.projectedReference ? "Saldo projetado na mudança de posologia" : "Saldo de referência"}</dt>
               <dd>
                 {formatQuantity(estimated ? estimate.referenceQuantity : item.total, item.unit)} {unitLabel(item.unit)}
               </dd>

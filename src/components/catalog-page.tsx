@@ -47,6 +47,7 @@ async function CatalogContent({ kind }: { kind: RecordKind }) {
         hasEntries: item.hasEntries,
         stockReferenceAt: item.stockReferenceAt,
         medicationHistory: item.medicationHistory,
+        projectionCheckpoints: item.projectionCheckpoints,
         scheduledStockAdjustment: item.scheduledStockAdjustment,
       }));
 

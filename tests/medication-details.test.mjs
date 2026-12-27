@@ -260,14 +260,13 @@ test("stock details show the last available dose date and no future date for an 
   } finally { uiNow = null; }
 });
 
-test("details retain schedule history and today's scheduled balance when calculating current stock", () => {
+test("details distinguish the estimate carried from a regimen change and the scheduled balance", () => {
   try {
     const old = stockRecord().medication;
     const changed = { ...old, intake: { amount: 2, unit: "comprimido" }, posology: { ...old.posology, timesPerDay: 1, times: ["18:00"] } };
     uiNow = Date.parse("2026-10-27T19:00:00-03:00");
-    assert.match(renderStock(stockRecord({ medication: changed, medicationHistory: [
-      { effectiveAt: referenceAt, medication: old, unit: "unidade" },
-      { effectiveAt: "2026-10-27T15:00:00-03:00", medication: changed, unit: "unidade" },
+    assert.match(renderStock(stockRecord({ medication: changed, projectionCheckpoints: [
+      { effectiveAt: "2026-10-27T15:00:00-03:00", quantity: 22, stockReferenceAt: referenceAt, stockReferenceQuantity: 23, unit: "unidade" },
     ] })), /<strong>20 un\.<\/strong>/);
     uiNow = Date.parse("2026-10-26T20:00:00-03:00");
     const scheduled = renderStock(stockRecord({ total: 0, hasEntries: false, stockReferenceAt: null,
@@ -519,11 +518,11 @@ test("the posology editor forwards the counted balance without copying it to oth
   assert.equal(savedForm.get("stockAdjustment"), "0");
   assert.equal(clockRefreshes, previousRefreshes + 1);
   await submit({}, form({ posologyType: "daily", stockAdjustment: "" }));
-  assert.equal(clockRefreshes, previousRefreshes + 1);
+  assert.equal(clockRefreshes, previousRefreshes + 2);
   assert.equal(medicationEditFormData(record, "name", form({ stockAdjustment: "3" })).has("stockAdjustment"), false);
 });
 
-test("blocked historical stock offers a direct count action and explains the missing quantity", () => {
+test("historical gaps show an estimate and a future unestimable change offers a physical count", () => {
   try {
     uiNow = Date.parse("2026-10-28T11:00:00-03:00");
     const record = stockRecord();
@@ -531,9 +530,15 @@ test("blocked historical stock offers a direct count action and explains the mis
       { effectiveAt: referenceAt, medication: { ...record.medication, intake: undefined }, unit: record.unit },
       { effectiveAt: "2026-10-27T15:00:00-03:00", medication: record.medication, unit: record.unit },
     ];
-    const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, disabled: false, onClose() {} }));
-    assert.match(html, /tomadas sem quantidade confirmada/);
-    assert.match(html, /<button[^>]*>Confirmar saldo físico<\/button>/);
+    const render = (item) => renderToStaticMarkup(createElement(MedicationDetailsDialog, { item, disabled: false, onClose() {} }));
+    const html = render(record);
+    assert.match(html, /Estimativa pela posologia atual desde o último saldo informado/);
+    assert.doesNotMatch(html, /Confirmar saldo físico/);
+    const blocked = render({ ...record, projectionCheckpoints: [{
+      effectiveAt: "2026-10-27T15:00:00-03:00", quantity: null, stockReferenceAt: referenceAt, stockReferenceQuantity: 23, unit: "unidade",
+    }] });
+    assert.match(blocked, /última mudança de posologia/);
+    assert.match(blocked, /<button[^>]*>Confirmar saldo físico<\/button>/);
   } finally {
     uiNow = null;
   }

@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { items, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
+import { items, medicationProjectionCheckpoints, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
 import { entryTime } from "@/lib/entry-dates";
 import { summarizeStockEntries } from "@/lib/inventory-stock";
 import { requireAccess } from "@/lib/require-access";
@@ -131,6 +131,7 @@ async function getInventoryRows() {
       medicationScheduleHistory.effective_at,
       medicationScheduleHistory.id,
     );
+    const checkpointRows = await tx.select().from(medicationProjectionCheckpoints);
     const entryRows = await tx.select({
       id: stockEntries.id,
       item_id: stockEntries.item_id,
@@ -144,7 +145,7 @@ async function getInventoryRows() {
       .orderBy(desc(stockEntries.created_at), desc(stockEntries.id))
       .limit(20);
 
-    return { itemRows, stockRows, historyRows, entryRows };
+    return { itemRows, stockRows, historyRows, checkpointRows, entryRows };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
@@ -166,9 +167,10 @@ export async function getInventory(): Promise<InventoryData> {
   }
 
   try {
-    const { itemRows, stockRows, historyRows, entryRows } = await getInventoryRows();
+    const { itemRows, stockRows, historyRows, checkpointRows, entryRows } = await getInventoryRows();
     const stockByItem = groupByItem(stockRows);
     const historyByItem = groupByItem(historyRows);
+    const checkpointsByItem = groupByItem(checkpointRows);
     const now = new Date();
     let nextScheduledEntryAt: string | null = null;
     const allItems = itemRows.map((item) => {
@@ -188,6 +190,13 @@ export async function getInventory(): Promise<InventoryData> {
         kind: item.kind,
         requiresSpecialControl: item.requires_special_control ?? false,
         medication: item.medication,
+        projectionCheckpoints: (checkpointsByItem.get(item.id) ?? []).map((checkpoint) => ({
+          effectiveAt: normalizeTimestamp(checkpoint.effective_at),
+          quantity: checkpoint.quantity,
+          unit: checkpoint.unit,
+          stockReferenceAt: checkpoint.stock_reference_at && normalizeTimestamp(checkpoint.stock_reference_at),
+          stockReferenceQuantity: checkpoint.stock_reference_quantity,
+        })),
         medicationHistory: (historyByItem.get(item.id) ?? []).map((version) => ({
           effectiveAt: normalizeTimestamp(version.effective_at),
           medication: version.medication,

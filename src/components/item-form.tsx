@@ -61,7 +61,7 @@ export function ItemForm({
           normalizeMedicationNames(formData.getAll("otherNames").map(String), String(formData.get("name") ?? "")),
         );
         setOtherNameDraft("");
-        if (formData.get("stockAdjustment")?.toString().trim()) refreshCurrentTime();
+        if (section) refreshCurrentTime();
         onSuccess?.(result.message);
       }
       return result;

@@ -32,3 +32,12 @@ export const medicationScheduleHistory = pgTable("medication_schedule_history", 
   medication: jsonb("medication").$type<MedicationDetails>(),
   unit: text("unit").$type<StockUnit>().notNull(),
 });
+
+export const medicationProjectionCheckpoints = pgTable("medication_projection_checkpoints", {
+  item_id: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  effective_at: timestamp("effective_at", { withTimezone: true, mode: "string" }).notNull(),
+  quantity: numeric("quantity", { mode: "number" }),
+  unit: text("unit").$type<StockUnit>().notNull(),
+  stock_reference_at: timestamp("stock_reference_at", { withTimezone: true, mode: "string" }),
+  stock_reference_quantity: numeric("stock_reference_quantity", { mode: "number" }),
+});

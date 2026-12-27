@@ -2,7 +2,7 @@ import { entryTime } from "@/lib/entry-dates";
 import { isTablet, validAmount } from "@/lib/medications";
 import type { InventoryItem, MedicationDetails, StockUnit } from "@/lib/types";
 
-export type MedicationStock = Pick<InventoryItem, "kind" | "medication" | "unit" | "total" | "hasEntries" | "lastRestockedAt" | "stockReferenceAt" | "medicationHistory" | "scheduledStockAdjustment">;
+export type MedicationStock = Pick<InventoryItem, "kind" | "medication" | "unit" | "total" | "hasEntries" | "lastRestockedAt" | "stockReferenceAt" | "projectionCheckpoints" | "scheduledStockAdjustment">;
 
 type ForecastBasis = {
   quantityPerDose: number;
@@ -51,8 +51,7 @@ export function projectMedicationRestock(
   const medication = item.medication;
   if (item.kind !== "medicamento" || !medication) return null;
   const unavailable = (message: string): MedicationRestockForecast => ({ status: "unavailable", message });
-  const afterNow = new Date(now.getTime() + 1);
-  const today = localCalendar(afterNow);
+  const today = localCalendar(now);
   if (!today) return unavailable("Não foi possível calcular a data da próxima compra.");
 
   const period = medication.period;
@@ -86,7 +85,7 @@ export function projectMedicationRestock(
   const firstDay = Math.max(today.day, start ?? today.day);
   const isScheduledDay = (day: number) => days.includes(((day + 4) % 7 + 7) % 7);
   const firstSlots = isScheduledDay(firstDay)
-    ? slots.filter((seconds) => firstDay !== today.day || seconds >= today.seconds + afterNow.getUTCMilliseconds() / 1000)
+    ? slots.filter((seconds) => firstDay !== today.day || seconds > today.seconds + now.getUTCMilliseconds() / 1000)
     : [];
   const firstDayDoses = firstSlots.length;
   const coveredDoses = Math.floor(remaining / consumption.quantity + 1e-9);
@@ -137,10 +136,10 @@ export function projectMedicationRestock(
 }
 
 export type MedicationStockEstimate =
-  | { status: "estimated"; remaining: number; consumed: number; doses: number; referenceAt: string; referenceQuantity: number; exhausted: boolean; scheduledReference?: boolean }
+  | { status: "estimated"; remaining: number; consumed: number; doses: number; referenceAt: string; referenceQuantity: number; exhausted: boolean; scheduledReference?: boolean; projectedReference?: boolean }
   | { status: "unavailable"; message: string; reason?: "countRequired" };
 
-// Count scheduled doses in constant time per schedule version, not per elapsed day.
+// Count scheduled doses in constant time, independent of elapsed days.
 function countDoses(medication: MedicationDetails, from: number, to: number, includeFrom: boolean, includeTo: boolean): number | null {
   const lower = localCalendar(new Date(Math.floor(from)));
   const upper = localCalendar(new Date(Math.floor(to)));
@@ -182,8 +181,8 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     return unavailable("Estoque manual. Consulte as entradas e os ajustes.");
   }
   const scheduled = !item.hasEntries ? item.scheduledStockAdjustment : undefined;
-  const referenceAt = scheduled?.effectiveAt ?? item.stockReferenceAt ?? item.lastRestockedAt;
-  const referenceQuantity = scheduled?.quantity ?? item.total;
+  let referenceAt = scheduled?.effectiveAt ?? item.stockReferenceAt ?? item.lastRestockedAt;
+  let referenceQuantity = scheduled?.quantity ?? item.total;
   const current = now.getTime();
   if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem previsão automática. Confira o saldo manualmente.");
   if (item.unit !== "unidade") return unavailable("A previsão de comprimidos exige estoque em unidades.");
@@ -193,7 +192,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     return unavailable("Revise a frequência, os horários e o período da posologia.");
   }
   if ((!item.hasEntries && !scheduled) || !referenceAt) return countRequired("Registre uma entrada ou ajuste para calcular o estoque estimado.");
-  const reference = entryTime(referenceAt);
+  let reference = entryTime(referenceAt);
   // Only today's expected closing balance may be projected back to now. Do not
   // treat distant adjustments or future purchases as current stock.
   const projectBack = scheduled !== undefined && reference > current;
@@ -202,35 +201,34 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
     || !Number.isFinite(referenceQuantity) || referenceQuantity < 0) {
     return unavailable("O saldo de referência ainda não está em vigor ou precisa de revisão.");
   }
-  const history = (item.medicationHistory ?? [])
-    .map((version) => ({ ...version, effective: entryTime(version.effectiveAt) }))
-    .sort((a, b) => a.effective - b.effective);
-  if (!history.length || history.some(({ effective }) => !Number.isFinite(effective))
-    || history[0].effective > Math.min(reference, current)) {
-    return countRequired("Sem histórico de posologia para esse saldo. Registre um novo ajuste de estoque.");
+  // The last eligible change closes the previous regimen through its effective
+  // instant. A physical entry at the same instant takes priority.
+  const checkpoint = !scheduled ? (item.projectionCheckpoints ?? [])
+    .map((value) => ({ ...value, at: entryTime(value.effectiveAt) }))
+    .filter(({ at }) => at > reference && at <= current)
+    .sort((a, b) => b.at - a.at)[0] : undefined;
+  let projectedReference = false;
+  if (checkpoint) {
+    if (checkpoint.quantity === null || checkpoint.unit !== item.unit) {
+      return countRequired("Não há saldo estimável na última mudança de posologia. Confirme o saldo físico.");
+    }
+    if (Number.isFinite(checkpoint.quantity) && checkpoint.quantity >= 0
+      && checkpoint.stockReferenceQuantity === referenceQuantity && checkpoint.stockReferenceAt
+      && entryTime(checkpoint.stockReferenceAt) === reference) {
+      referenceAt = checkpoint.effectiveAt;
+      reference = checkpoint.at;
+      referenceQuantity = checkpoint.quantity;
+      projectedReference = true;
+    }
   }
-  let doses = 0;
-  let consumed = 0;
-  const lower = Math.min(reference, current);
-  const upper = Math.max(reference, current);
-  for (let index = 0; index < history.length; index++) {
-    const version = history[index];
-    const effective = version.effective;
-    const next = history[index + 1]?.effective ?? Infinity;
-    if (next <= lower || effective > upper) continue;
-    if (!version.medication || version.unit !== item.unit) return countRequired("A unidade de estoque mudou. Registre um novo ajuste de estoque.");
-    const count = countDoses(version.medication, Math.max(lower, effective), Math.min(upper, next), effective > lower, next > upper);
-    if (count === null) return countRequired("Histórico sem horários completos ou com uso conforme necessidade. Registre um novo ajuste de estoque.");
-    if (count === 0) continue;
-    const amount = medicationStockPerDose(version.medication, version.unit);
-    if (!amount) return countRequired("Há tomadas sem quantidade confirmada no histórico. Registre um novo ajuste de estoque.");
-    doses += count;
-    consumed += count * amount.quantity;
-  }
+  const doses = countDoses(item.medication, Math.min(reference, current), Math.max(reference, current), false, true);
+  if (doses === null) return unavailable("Revise a frequência, os horários e o período da posologia.");
+  const consumed = doses * currentConsumption.quantity;
   if (!Number.isSafeInteger(doses) || !Number.isFinite(consumed)) return unavailable("Quantidade muito grande para calcular a estimativa.");
   const remaining = Math.max(0, Math.round((referenceQuantity + (projectBack ? consumed : -consumed)) * 1e9) / 1e9);
   return { status: "estimated", remaining, consumed, doses, referenceAt, referenceQuantity, exhausted: remaining === 0,
-    ...(projectBack ? { scheduledReference: true } : {}) };
+    ...(projectBack ? { scheduledReference: true } : {}),
+    ...(projectedReference ? { projectedReference: true } : {}) };
 }
 
 export function medicationStockUrgency(forecast: MedicationRestockForecast | null, exhausted = false): "critical" | "soon" | "week" | null {

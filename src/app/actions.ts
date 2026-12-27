@@ -106,20 +106,27 @@ export async function updateItemAction(
         stockAdjustment !== undefined ? isNull(items.archived_at) : undefined,
         preserveMissingTimes ? sql`${items.medication}->'posology' = ${JSON.stringify(parsed.data.medication?.posology)}::jsonb` : undefined,
       ))
-      .returning({ id: items.id });
-    const [updated] = stockAdjustment === undefined
+      .returning({ id: items.id, statementStartedAt: sql<string>`statement_timestamp()::text` });
+    const [updated] = parsed.data.kind !== "medicamento"
       ? await update(db)
       : await db.transaction(async (tx) => {
+        // Acquire the write lock before the statement that sets the effective time.
+        await tx.select({ id: items.id }).from(items).where(eq(items.id, itemId)).for("no key update");
         const rows = await update(tx);
-        if (rows.length) {
-          // The AFTER UPDATE trigger already captured the schedule. Use the
-          // database clock now, without rounding down to the dose's minute.
+        if (rows[0] && stockAdjustment !== undefined) {
           await tx.insert(stockEntries).values({
             item_id: itemId,
             entry_type: "adjustment",
             quantity: 0,
             remaining_quantity: stockAdjustment,
-            created_at: sql`clock_timestamp()`,
+            // Match the version written by this update, if it created one.
+            created_at: sql`coalesce((
+              select max(${medicationScheduleHistory.effective_at})
+              from ${medicationScheduleHistory}
+              where ${medicationScheduleHistory.item_id} = ${itemId}
+                and ${medicationScheduleHistory.effective_at} >= ${rows[0].statementStartedAt}::timestamptz
+                and ${medicationScheduleHistory.effective_at} <= clock_timestamp()
+            ), clock_timestamp())`,
           });
         }
         return rows;

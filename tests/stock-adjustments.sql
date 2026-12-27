@@ -110,7 +110,7 @@ end;
 $$;
 rollback;
 
--- Start from the production-shaped gap: dose times recorded, old amounts missing.
+-- Existing rows with old gaps still estimate from the current regimen.
 begin;
 do $$
 declare
@@ -128,9 +128,12 @@ begin
   update public.items set medication = current_regimen where id = tablet;
   update public.medication_schedule_history set effective_at = '2026-10-27 15:00-03'
     where item_id = tablet and medication = current_regimen;
+  -- Simulate data already present when the checkpoint table is installed.
+  delete from public.medication_projection_checkpoints where item_id = tablet;
   select * into strict result from public.get_medication_stock_forecast('2026-10-28 10:00-03') where item_id = tablet;
-  if result.status <> 'unavailable' or result.note not like '%tomadas sem quantidade%' or result.estimated_remaining is not null then
-    raise exception 'Old amounts were inferred: %', row_to_json(result);
+  if result.status is distinct from 'estimated' or result.estimated_remaining is distinct from 22
+    or result.note not like '%posologia atual%' then
+    raise exception 'Legacy gap should use the current schedule as an estimate: %', row_to_json(result);
   end if;
 
   set local role anon;

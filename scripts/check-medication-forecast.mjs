@@ -41,10 +41,10 @@ function administrativeForecast(forecast, now) {
   if (forecast.status !== "estimated") return forecast;
   // The administrative RPC counts days until replenishment is required. The
   // app displays days until the last available dose; these are separate dates.
-  // Both calculators start forecasting one millisecond after the estimate.
+  // Both calculators project doses strictly after the estimate.
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en", {
     timeZone: "America/Recife", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(new Date(now.getTime() + 1)).map(({ type, value }) => [type, value]));
+  }).formatToParts(now).map(({ type, value }) => [type, value]));
   const today = `${parts.year}-${parts.month}-${parts.day}`;
   const daysLeft = Math.max(0, (Date.parse(forecast.buyDate) - Date.parse(today)) / 86_400_000);
   return {
@@ -62,6 +62,7 @@ function add(name, record, at = "2026-10-27T21:00:00-03:00") {
     status: estimate.status, remaining: estimate.remaining, consumed: estimate.consumed,
     doses: estimate.doses, referenceQuantity: estimate.referenceQuantity,
     exhausted: estimate.exhausted, scheduledReference: Boolean(estimate.scheduledReference),
+    projectedReference: Boolean(estimate.projectedReference),
     forecast: administrativeForecast(forecast, now),
   };
   fixtures.push({ name, item: record, at, expected });
@@ -186,7 +187,7 @@ const physicalCountHistory = [
   { effectiveAt: base, medication: { ...physicalCountRegimen, intake: undefined }, unit: "unidade" },
   { effectiveAt: "2026-10-27T15:00:00-03:00", medication: physicalCountRegimen, unit: "unidade" },
 ];
-add("confirmed current intake cannot fill a gap since the old balance",
+add("confirmed current intake estimates stock despite a gap in older snapshots",
   item(physicalCountRegimen, { medicationHistory: physicalCountHistory }), "2026-10-28T10:00:00-03:00");
 for (const reference of ["2026-10-28T09:59:59.999999-03:00", "2026-10-28T10:00:00-03:00", "2026-10-28T10:00:00.000001-03:00"]) {
   for (const now of ["2026-10-28T10:00:00-03:00", "2026-10-28T10:00:00.001-03:00", "2026-10-29T10:00:00-03:00"]) {
@@ -197,8 +198,25 @@ for (const reference of ["2026-10-28T09:59:59.999999-03:00", "2026-10-28T10:00:0
     }
   }
 }
-add("a current regimen without snapshots cannot substitute for history",
+add("a current regimen estimates stock without snapshots",
   item(physicalCountRegimen, { medicationHistory: undefined }));
+
+const cutover = "2026-10-28T10:00:00-03:00";
+const projectedItem = item(physicalCountRegimen, { projectionCheckpoints: [
+  { effectiveAt: "2026-10-27T15:00:00-03:00", quantity: 22, unit: "unidade", stockReferenceAt: base, stockReferenceQuantity: 23 },
+  { effectiveAt: cutover, quantity: 1.625, unit: "unidade", stockReferenceAt: base, stockReferenceQuantity: 23 },
+] });
+for (const at of ["2026-10-28T09:59:59.999-03:00", cutover, "2026-10-28T10:00:00.001-03:00", "2026-10-29T10:00:00-03:00"]) {
+  add("checkpoint cutover " + at, projectedItem, at);
+}
+add("a valid zero checkpoint is still a projected balance", { ...projectedItem,
+  projectionCheckpoints: [{ ...projectedItem.projectionCheckpoints[1], quantity: 0 }],
+}, cutover);
+add("a physical zero at the checkpoint wins", { ...projectedItem, total: 0, stockReferenceAt: cutover }, cutover);
+add("changed physical reference invalidates the derived balance", { ...projectedItem, total: 3 }, cutover);
+add("invalid previous regimen requires physical count", { ...projectedItem,
+  projectionCheckpoints: [{ ...projectedItem.projectionCheckpoints[1], quantity: null }],
+}, cutover);
 
 // Only generated, synthetic fixtures are emitted; no credentials or live rows.
 console.log(`do $parity$
