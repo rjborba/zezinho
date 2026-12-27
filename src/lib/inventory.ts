@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
 import { items, medicationScheduleHistory, stockEntries } from "@/lib/db-schema";
+import { entryTime } from "@/lib/entry-dates";
 import { summarizeStockEntries } from "@/lib/inventory-stock";
 import { requireAccess } from "@/lib/require-access";
 import type { InventoryData, StockEntry } from "@/lib/types";
@@ -176,7 +177,7 @@ export async function getInventory(): Promise<InventoryData> {
         created_at: normalizeTimestamp(entry.created_at),
       }));
       const { nextEntryAt, ...stock } = summarizeStockEntries(entries, now);
-      if (nextEntryAt && (!nextScheduledEntryAt || new Date(nextEntryAt) < new Date(nextScheduledEntryAt))) {
+      if (nextEntryAt && (!nextScheduledEntryAt || entryTime(nextEntryAt) < entryTime(nextScheduledEntryAt))) {
         nextScheduledEntryAt = nextEntryAt;
       }
 
@@ -215,7 +216,7 @@ export async function getInventory(): Promise<InventoryData> {
         quantity: entry.quantity,
         remainingQuantity: entry.remaining_quantity,
         createdAt,
-        scheduled: new Date(createdAt).getTime() > now.getTime(),
+        scheduled: entryTime(createdAt) > now.getTime(),
       }];
     });
 

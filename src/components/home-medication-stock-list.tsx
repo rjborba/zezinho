@@ -9,7 +9,7 @@ import { SpecialControlBadge } from "@/components/special-control-badge";
 import { MedicationStockQuantity } from "@/components/medication-stock-quantity";
 import { dosageLabel, isTablet } from "@/lib/medications";
 import {
-  getMedicationRestockForecast,
+  projectMedicationRestock,
   getMedicationStockEstimate,
   medicationStockUrgency,
   medicationStockPerDose,
@@ -26,7 +26,7 @@ export function HomeMedicationStockList({ items, disabled = false }: { items: In
     .map((item) => {
       const estimate =
         date && item.medication && isTablet(item.medication) ? getMedicationStockEstimate(item, date) : null;
-      const forecast = date && estimate?.status === "estimated" ? getMedicationRestockForecast(item, date) : null;
+      const forecast = date && estimate?.status === "estimated" ? projectMedicationRestock(item, estimate.remaining, date) : null;
       const daysLeft =
         estimate?.status === "estimated" && estimate.exhausted
           ? 0

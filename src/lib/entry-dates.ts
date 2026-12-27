@@ -34,3 +34,10 @@ export function entryTimestampForUpdate(value: string, previousTimestamp: string
   // microseconds when its displayed date and minute have not changed.
   return formatEntryDateTime(previousTimestamp) === value ? previousTimestamp : timestamp;
 }
+
+// Date parses only milliseconds. Keep PostgreSQL's remaining precision when
+// ordering movements and deciding which side of a dose boundary they fall on.
+export function entryTime(value: string): number {
+  const micros = /:\d{2}\.\d{3}(\d{1,3})(?!\d)/.exec(value)?.[1];
+  return Date.parse(value) + (micros ? Number(micros.padEnd(3, "0")) / 1000 : 0);
+}

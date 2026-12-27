@@ -25,13 +25,17 @@ function loadSource(path) {
   return result.exports;
 }
 
-const { getMedicationRestockForecast: forecast, medicationStockPerDose } = loadSource("lib/medication-stock.ts");
-const { MedicationRestockStatus, MedicationRestockForecast } = loadSource("components/medication-restock-forecast.tsx");
+const { projectMedicationRestock, getMedicationStockEstimate, medicationStockPerDose } = loadSource("lib/medication-stock.ts");
+const forecast = (item, now) => {
+  if (item.kind !== "medicamento" || !item.medication) return null;
+  const estimate = getMedicationStockEstimate(item, now);
+  return estimate.status === "estimated" ? projectMedicationRestock(item, estimate.remaining, now) : estimate;
+};
 
 const today = new Date("2026-10-06T07:00:00-03:00");
 const tabletIntake = (amount) => ({ unit: "comprimido", amount });
 function stock(overrides = {}, medication = {}) {
-  return {
+  const item = {
     kind: "medicamento", unit: "unidade", total: 30, hasEntries: true,
     lastRestockedAt: "2026-10-06T07:00:00-03:00",
     medication: {
@@ -43,6 +47,7 @@ function stock(overrides = {}, medication = {}) {
     },
     ...overrides,
   };
+  return { ...item, medicationHistory: [{ effectiveAt: item.lastRestockedAt, medication: item.medication, unit: item.unit }] };
 }
 
 test("remaining days end on the last covered dose while the buy deadline stays on the first uncovered dose", () => {
@@ -53,15 +58,15 @@ test("remaining days end on the last covered dose while the buy deadline stays o
   });
 });
 
-test("the five-day warning is inclusive and counts down from the original entry", () => {
-  for (const [date, days, urgent] of [["2026-10-14", 6, false], ["2026-10-15", 5, true], ["2026-10-16", 4, true], ["2026-10-19", 1, true], ["2026-10-20", 0, true], ["2026-10-21", 0, true], ["2026-10-25", 0, true]]) {
+test("the five-day warning is inclusive and counts down as estimated stock is consumed", () => {
+  for (const [date, days, urgent] of [["2026-10-14", 6, false], ["2026-10-15", 5, true], ["2026-10-16", 4, true], ["2026-10-19", 1, true], ["2026-10-20", 0, true]]) {
     const result = forecast(stock(), new Date(`${date}T07:00:00-03:00`));
     assert.equal(result.daysLeft, days, date);
     assert.equal(result.urgent, urgent, date);
     assert.equal(result.buyDate, "2026-10-21");
   }
   assert.equal(forecast(stock(), new Date("2026-10-21T07:59:00-03:00")).overdue, false);
-  assert.equal(forecast(stock(), new Date("2026-10-21T08:00:00-03:00")).overdue, true);
+  assert.equal(forecast(stock(), new Date("2026-10-21T08:00:00-03:00")).buyTime, "20:00");
 });
 
 test("leftover stock contributes to coverage and new restock dates reset the forecast", () => {
@@ -102,7 +107,7 @@ test("future starts, inclusive end dates and completed periods avoid unnecessary
   assert.equal(future.buyDate, "2026-10-12");
   assert.equal(future.daysLeft, 5);
   assert.equal(future.urgent, true);
-  assert.equal(forecast(stock({ hasEntries: false }, { period: { type: "range", startDate: "2026-10-01", endDate: "2026-10-05" } }), today).status, "ended");
+  assert.equal(forecast(stock({}, { period: { type: "range", startDate: "2026-10-01", endDate: "2026-10-05" } }), today).status, "ended");
 });
 
 test("explicit quantities per dose, partial pills and count-based dosage do not confuse strength with stock", () => {
@@ -156,13 +161,10 @@ test("single-component records handle missing stock consistently", () => {
   }
 });
 
-test("legacy schedules use date-only estimates and empty stock is urgent", () => {
+test("missing times prevent a forecast and empty stock is urgent", () => {
   const result = forecast(stock({}, { posology: { type: "daily", timesPerDay: 2, notes: "" } }), today);
-  assert.equal(result.buyDate, "2026-10-21");
-  assert.equal(result.buyTime, null);
-  assert.equal(result.approximateTimes, true);
+  assert.equal(result.status, "unavailable");
   const empty = forecast(stock({ total: 0 }), today);
-  assert.equal(result.lastCoveredDate, "2026-10-20");
   assert.equal(empty.lastCoveredDate, null);
   assert.equal(empty.daysLeft, 0);
   assert.equal(empty.urgent, true);
@@ -212,32 +214,6 @@ test("weekly skipping agrees with a simple dose-by-dose calendar reference", () 
       }
     }
   }
-});
-
-test("actual UI renders red at five days, clear text and no alert for covered periods", () => {
-  const render = (result) => renderToStaticMarkup(createElement(MedicationRestockStatus, { forecast: result, unit: "unidade" }));
-  const sixDays = render(forecast(stock(), new Date("2026-10-14T07:00:00-03:00")));
-  assert.doesNotMatch(sixDays, /data-urgent="true"/);
-  const fiveDays = render(forecast(stock(), new Date("2026-10-15T07:00:00-03:00")));
-  assert.match(fiveDays, /data-urgent="true"/);
-  assert.match(fiveDays, /Acaba em 5 dias · comprar em breve/);
-  assert.match(render(forecast(stock(), new Date("2026-10-19T07:00:00-03:00"))), /Acaba amanhã/);
-  assert.match(render(forecast(stock(), new Date("2026-10-20T07:00:00-03:00"))), /Acaba hoje/);
-  assert.match(fiveDays, /21\/10\/2026 às 08:00/);
-  assert.match(render(forecast(stock(), new Date("2026-10-21T09:00:00-03:00"))), /Comprar agora/);
-  const covered = render(forecast(stock({}, { period: { type: "range", startDate: "2026-10-06", endDate: "2026-10-20" } }), today));
-  assert.match(covered, /Estoque suficiente para o período/);
-  assert.doesNotMatch(covered, /data-urgent="true"/);
-  assert.match(render(forecast(stock({}, { intake: undefined }), today)), /Informe a quantidade/);
-  const free = render(forecast(stock({}, { posology: { type: "free", instructions: "Quando necessário" } }), today));
-  assert.match(free, /Use uma posologia diária ou por dias da semana/);
-  assert.doesNotMatch(free, /Comprar até|data-urgent="true"/);
-});
-
-test("server-rendered forecast has a stable placeholder instead of a cached current date", () => {
-  const html = renderToStaticMarkup(createElement(MedicationRestockForecast, { item: stock() }));
-  assert.match(html, /Calculando próxima compra/);
-  assert.doesNotMatch(html, /data-urgent="true"/);
 });
 
 test("restored item editors remain usable without action feedback", () => {

@@ -48,9 +48,11 @@ export function MedicationStockQuantity({
             ? "Período de uso encerrado"
             : item.medication?.posology?.type === "free" && isTablet(item.medication)
               ? "Uso se necessário · sem previsão"
-              : estimate?.status === "unavailable" && hasQuantity
-                ? "Previsão indisponível · ver detalhes"
-                : null;
+              : estimate?.status === "unavailable" && estimate.reason === "countRequired"
+                ? "Saldo físico a confirmar"
+                : estimate?.status === "unavailable" && hasQuantity
+                  ? "Revise a previsão nos detalhes"
+                  : null;
   const compactEndLabel =
     dateLabel && forecast?.status === "estimated" && !forecast.overdue && !(estimated && estimate.exhausted)
       ? `Acaba em ${dateLabel.slice(0, 5)}`

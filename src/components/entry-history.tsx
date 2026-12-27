@@ -15,6 +15,7 @@ import { EntryDateField } from "@/components/entry-date-field";
 import { SearchableItemSelect } from "@/components/searchable-item-select";
 import { initialActionState } from "@/lib/action-state";
 import { formatEntryDateTime } from "@/lib/entry-dates";
+import { isTablet } from "@/lib/medications";
 import type { InventoryItem, StockEntry } from "@/lib/types";
 import { formatDate, formatQuantity, isCountUnit, unitLabel } from "@/lib/units";
 
@@ -42,6 +43,8 @@ function EditableEntryRow({ entry, items }: { entry: StockEntry; items: Inventor
   const availableItems = items.filter((item) => item.kind === entry.kind);
   const countUnit = selectedItem ? isCountUnit(selectedItem.unit) : false;
   const adjustment = entry.entryType === "adjustment";
+  const tabletAdjustment = adjustment && selectedItem?.kind === "medicamento" && selectedItem.unit === "unidade"
+    && selectedItem.medication && isTablet(selectedItem.medication);
 
   return (
     <article className="min-w-0">
@@ -168,7 +171,7 @@ function EditableEntryRow({ entry, items }: { entry: StockEntry; items: Inventor
                   inputMode="decimal"
                   defaultValue={entry.remainingQuantity ?? 0}
                   min="0"
-                  step={countUnit ? "1" : "0.001"}
+                  step={countUnit && !tabletAdjustment ? "1" : "0.001"}
                   disabled={pending}
                   required
                 />

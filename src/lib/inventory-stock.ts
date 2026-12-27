@@ -1,3 +1,4 @@
+import { entryTime } from "@/lib/entry-dates";
 import type { InventoryItem, StockEntryType } from "@/lib/types";
 
 export type InventoryEntryRow = {
@@ -12,10 +13,10 @@ export function summarizeStockEntries(
   now: Date,
 ): Pick<InventoryItem, "total" | "averagePerDay" | "hasEntries" | "lastRestockedAt" | "stockReferenceAt" | "scheduledStockAdjustment"> & { nextEntryAt: string | null } {
   const ordered = [...allEntries].sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    (a, b) => entryTime(a.created_at) - entryTime(b.created_at),
   );
-  const entries = ordered.filter((entry) => new Date(entry.created_at).getTime() <= now.getTime());
-  const nextEntry = ordered.find((entry) => new Date(entry.created_at).getTime() > now.getTime());
+  const entries = ordered.filter((entry) => entryTime(entry.created_at) <= now.getTime());
+  const nextEntry = ordered.find((entry) => entryTime(entry.created_at) > now.getTime());
   const latestEntry = entries.at(-1);
   const lastAdjustment = entries.findLastIndex((entry) => entry.entry_type === "adjustment");
   const total = latestEntry
@@ -32,7 +33,7 @@ export function summarizeStockEntries(
     // A correction is not measured consumption or a purchase. Do not bridge it.
     if (previous.entry_type === "adjustment" || current.entry_type === "adjustment") continue;
     if (previous.remaining_quantity === null || current.remaining_quantity === null) continue;
-    const elapsedDays = (new Date(current.created_at).getTime() - new Date(previous.created_at).getTime()) / 86_400_000;
+    const elapsedDays = (entryTime(current.created_at) - entryTime(previous.created_at)) / 86_400_000;
     const consumed = Number(previous.quantity) + Number(previous.remaining_quantity) - Number(current.remaining_quantity);
     if (elapsedDays > 0 && consumed >= 0) {
       consumedTotal += consumed;

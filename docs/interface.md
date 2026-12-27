@@ -18,7 +18,7 @@ Os nomes abaixo correspondem aos arquivos em `src/components`, salvo indicação
 | --- | --- |
 | Todas | `app/layout`, `app-shell`, `bottom-nav`, `setup-notice`, `scheduled-entry-refresh` (sem UI), `modal`. Marca, saída, navegação, avisos de configuração, erros, atualização de agendamentos e diálogos. |
 | `/login` | `app/login/page` e `app/login/login-form`. Cartão, senha, envio pendente e erro de acesso. |
-| `/` | `app/page`, `today-summary`, `home-medication-stock-list`, `medication-stock-quantity`, `medication-commercial-names`, `special-control-badge`. Hoje, próximo horário, entrada, alertas, previsão pendente ou indisponível, saldo, itens, atalhos de cadastro vazio e detalhes. `medication-restock-forecast` mantém a apresentação alternativa da previsão e seus testes. |
+| `/` | `app/page`, `today-summary`, `home-medication-stock-list`, `medication-stock-quantity`, `medication-commercial-names`, `special-control-badge`. Hoje, próximo horário, entrada, alertas, previsão pendente ou indisponível, saldo, itens, atalhos de cadastro vazio e detalhes. |
 | `/itens` e `/medicamentos` | `catalog-page`, `catalog-list`, `item-row`, `item-create-dialog`, `item-form`. Carregamento, ativos, busca, estado vazio, arquivados, restauração, cadastro, edição de item, detalhes de medicamento e impressão. |
 | Cadastro e edição de medicamento | `medication-fields`, `medication-dosage-fields`, `medication-names-field`, `medication-schedule-fields`. Produto, marcas, controle especial, frequência, horários, via, período e instruções. Comprimidos têm concentração opcional, associação expansível, quantidade por tomada e confirmação de troca de forma. Outras formas usam unidade explícita para compras e ajustes. |
 | Detalhes em Hoje, catálogo e agenda | `medication-details-dialog`, `medication-calculated-stock`. Contexto da dose, saldo manual ou previsão de comprimidos, referência e memória de cálculo. A edição por seção mantém a concentração opcional e a quantidade por tomada em Posologia. Cadastros legados podem manter os horários em branco ao editar a tomada, com o mesmo tipo e frequência. |
@@ -36,3 +36,9 @@ Os nomes abaixo correspondem aos arquivos em `src/components`, salvo indicação
 ## Validação
 
 Execute `npm ci`, `npm test`, `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, `npm run build` e `git diff --check`. Para QA, use uma instância local exclusiva do PostgreSQL com as migrações e registros sintéticos. Confira login e saída, estados vazios e de erro, busca, cadastro, alterações por seção, frações, formas ambíguas e personalizadas, registros com campos legados, entradas, agenda direta e interceptada, foco aninhado, rolagem e Voltar. Valide o evento de impressão e a página A4 gerada. Registre capturas sem dados reais ou credenciais.
+
+## Saldo físico na Posologia
+
+Nos detalhes do medicamento, **Confirmar saldo físico** abre Posologia quando falta uma referência confiável. Para comprimidos com estoque em unidades e posologia diária ou semanal, o campo opcional começa vazio. Informe a contagem atual, inclusive zero ou uma fração com até três casas decimais. Para gravar a contagem, preencha também os horários e a quantidade por tomada. Deixe o campo em branco para salvar apenas a posologia.
+
+O ajuste absoluto é registrado em Entradas com o horário do PostgreSQL. A alteração da posologia e a contagem são gravadas na mesma transação. Se faltar uma versão correspondente à posologia já cadastrada, o gatilho cria uma versão no momento da edição. A estimativa desconta as doses posteriores à contagem seguindo as versões aplicáveis. Os registros anteriores continuam disponíveis para consulta.

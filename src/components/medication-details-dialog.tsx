@@ -227,7 +227,13 @@ export function MedicationDetailsDialog({
               </div>
             </div>
           )}
-          <MedicationCalculatedStock item={item} />
+          <MedicationCalculatedStock
+            item={item}
+            onConfirmBalance={disabled ? undefined : () => {
+              setMessage("");
+              setEditing("posology");
+            }}
+          />
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-6 sm:gap-3">
             {fields
               .filter((field) => field.section !== "dosage" || tablet || medication?.dosage)

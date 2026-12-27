@@ -1,5 +1,6 @@
 "use client";
 
+import { entryTime } from "@/lib/entry-dates";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
@@ -7,7 +8,7 @@ export function ScheduledEntryRefresh({ at }: { at: string | null }) {
   const router = useRouter();
   useEffect(() => {
     if (!at) return;
-    const timestamp = new Date(at).getTime();
+    const timestamp = Math.ceil(entryTime(at));
     if (!Number.isFinite(timestamp)) return;
     let timer: ReturnType<typeof setTimeout>;
     let refreshed = false;

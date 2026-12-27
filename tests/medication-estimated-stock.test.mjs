@@ -11,7 +11,11 @@ function load(path) {
   runInThisContext(`(function(require,module,exports){${compiled}\n})`)((name) => load(name.replace("@/lib/", "")), result, result.exports);
   return result.exports;
 }
-const { getMedicationStockEstimate: estimate, getMedicationRestockForecast: forecast, medicationStockUrgency: urgency } = load("medication-stock");
+const { getMedicationStockEstimate: estimate, projectMedicationRestock: project, medicationStockUrgency: urgency } = load("medication-stock");
+const forecast = (item, now) => {
+  const current = estimate(item, now);
+  return current.status === "estimated" ? project(item, current.remaining, now) : current;
+};
 const tabletIntake = (amount) => ({ unit: "comprimido", amount });
 const regimen = (overrides = {}) => ({
   productForm: "Comprimido", intake: tabletIntake(1),
@@ -40,7 +44,7 @@ test("23 aciclovir tablets become 22 and 21 only as the next day's exact dose ti
 
 test("reference-time doses are already included in the recorded balance and midnight uses Recife", () => {
   const medication = regimen({ posology: { type: "daily", timesPerDay: 2, times: ["00:00", "23:59"], notes: "" } });
-  const record = item({ stockReferenceAt: "2026-12-31T23:59:00-03:00", medication, medicationHistory: undefined });
+  const record = item({ stockReferenceAt: "2026-12-31T23:59:00-03:00", medication, medicationHistory: [version(base, medication)] });
   assert.equal(estimate(record, at("2026-12-31T23:59:00")).remaining, 23);
   assert.equal(estimate(record, new Date("2027-01-01T02:59:59.999Z")).remaining, 23);
   assert.equal(estimate(record, new Date("2027-01-01T03:00:00Z")).remaining, 22);
@@ -103,7 +107,7 @@ test("fractional doses remain fractional and exhausted stock clamps at zero with
 });
 
 test("large date ranges use full-week arithmetic and forecasts use remaining stock after historical schedules", () => {
-  const historic = item({ stockReferenceAt: "0001-01-01T00:00:00-03:00", medicationHistory: undefined });
+  const historic = item({ stockReferenceAt: "0001-01-01T00:00:00-03:00", medicationHistory: [version("0001-01-01T00:00:00-03:00", regimen())] });
   const result = estimate(historic, at("9999-12-30T23:59:59"));
   assert.equal(result.status, "estimated");
   assert.ok(result.doses > 7_000_000);
@@ -120,7 +124,7 @@ test("full-week arithmetic agrees with counting each dose across leap days and a
     const upper = new Date(lower.getTime() + (1 + seed * 11) * 86_400_000 + 6 * 3_600_000);
     const daysOfWeek = [seed % 7, (seed + 2) % 7, (seed + 5) % 7];
     const medication = regimen({ intake: tabletIntake(0.5), posology: { type: "weekly", timesPerDay: 2, times: ["10:00", "21:00"], daysOfWeek, notes: "" } });
-    const record = item({ total: 1000, stockReferenceAt: lower.toISOString(), medication, medicationHistory: undefined });
+    const record = item({ total: 1000, stockReferenceAt: lower.toISOString(), medication, medicationHistory: [version(lower.toISOString(), medication)] });
     let expected = 0;
     const date = new Date(lower.getTime() - 3 * 3_600_000).toISOString().slice(0,10);
     for (let day = new Date(`${date}T00:00:00Z`).getTime(); day <= upper.getTime(); day += 86_400_000) {
@@ -207,8 +211,36 @@ test("current and historical tablet doses use intake alone despite obsolete stoc
       version(base, legacy), version("2026-10-27T15:00:00-03:00", current),
     ] });
     assert.equal(estimate(record, now).remaining, 23 - 2 * amount);
-    assert.equal(forecast({ ...record, medication: legacy, medicationHistory: undefined }, now).quantityPerDose, amount);
+    assert.equal(project({ ...record, medication: legacy }, record.total, now).quantityPerDose, amount);
     assert.equal(estimate({ ...record, medication: legacy, unit: "ml" }, now).status, "unavailable");
     assert.equal(estimate({ ...record, hasEntries: false }, now).status, "unavailable");
   }
+});
+
+test("missing snapshots cannot inherit the current posology", () => {
+  const record = item({ medicationHistory: undefined });
+  const now = at("2026-10-27T21:00:00");
+  assert.equal(estimate(record, now).status, "unavailable");
+  assert.equal(forecast(record, now).status, "unavailable");
+});
+
+test("an unchanged daily regimen resumes forecasting only from the counted balance", () => {
+  const medication = regimen({ intake: tabletIntake(0.5),
+    posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" },
+  });
+  const record = item({ medication, medicationHistory: [
+    version(base, { ...medication, intake: undefined }),
+    version("2026-10-27T15:00:00-03:00", medication),
+  ] });
+  const stockReferenceAt = "2026-10-28T10:00:00.000-03:00";
+  const now = new Date(stockReferenceAt);
+  assert.equal(estimate(record, now).reason, "countRequired");
+  assert.equal(forecast(record, now).status, "unavailable");
+  const counted = { ...record, stockReferenceAt, total: 1.625 };
+  assert.equal(estimate(counted, now).remaining, 1.625);
+  assert.equal(estimate(counted, now).doses, 0);
+  const nextDose = at("2026-10-29T10:00:00");
+  assert.equal(estimate(counted, nextDose).remaining, 1.125);
+  assert.equal(forecast(counted, nextDose).buyDate, "2026-11-01");
+  assert.equal(estimate({ ...counted, total: 0 }, now).exhausted, true);
 });

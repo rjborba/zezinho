@@ -255,7 +255,7 @@ test("legacy dosage stays readable and can be edited into a single-component rec
 const tablet = { productForm: "Comprimido", intakeAmount: "0,5" };
 
 test("stock follows the physical intake through the first uncovered dose, never strength", () => {
-  const { getMedicationStockEstimate, getMedicationRestockForecast } = loadSource("medication-stock");
+  const { getMedicationStockEstimate, projectMedicationRestock } = loadSource("medication-stock");
   const medication = parsedMedication(tablet);
   assert.equal(medication.productForm, "Comprimido");
   assert.equal(dosageLabel(medication), "500 mg");
@@ -265,7 +265,7 @@ test("stock follows the physical intake through the first uncovered dose, never 
     medicationHistory: [{ effectiveAt: at, medication, unit: "unidade" }] };
   const now = new Date("2026-10-02T08:00:00-03:00");
   assert.equal(getMedicationStockEstimate(record, now).remaining, 0.5);
-  assert.equal(getMedicationRestockForecast(record, now).buyDate, "2026-10-03");
+  assert.equal(projectMedicationRestock(record, getMedicationStockEstimate(record, now).remaining, now).buyDate, "2026-10-03");
 });
 
 test("new tablets need a valid intake amount and stock in units", () => {

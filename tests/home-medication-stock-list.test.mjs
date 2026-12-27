@@ -168,7 +168,7 @@ test("home displays the current calculated balance, refill date and color band w
     assert.doesNotMatch(partial, /Acaba em/);
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     const unknown = render([{ ...record, medication: { ...medication, intake: undefined } }]);
-    assert.match(unknown, /Previsão indisponível/);
+    assert.match(unknown, /Quantidade por tomada não informada/);
     assert.doesNotMatch(unknown, /home-stock-coverage/);
     assert.match(unknown, /data-urgency="normal"/);
     const prn = render([{ ...record, medication: { ...medication, posology: { type: "free", instructions: "Se necessário" } } }]);

@@ -18,7 +18,7 @@ function load(path) {
   modules.set(path, result.exports);
   return result.exports;
 }
-const { getMedicationStockEstimate, getMedicationRestockForecast } = load("medication-stock");
+const { getMedicationStockEstimate, projectMedicationRestock } = load("medication-stock");
 const base = "2026-10-26T23:59:00-03:00";
 const tabletIntake = (amount) => ({ unit: "comprimido", amount });
 const regimen = (overrides = {}) => ({
@@ -57,7 +57,7 @@ function administrativeForecast(forecast, now) {
 function add(name, record, at = "2026-10-27T21:00:00-03:00") {
   const now = new Date(at);
   const estimate = getMedicationStockEstimate(record, now);
-  const forecast = getMedicationRestockForecast(record, now);
+  const forecast = estimate.status === "estimated" ? projectMedicationRestock(record, estimate.remaining, now) : null;
   const expected = estimate.status === "unavailable" ? { status: "unavailable" } : {
     status: estimate.status, remaining: estimate.remaining, consumed: estimate.consumed,
     doses: estimate.doses, referenceQuantity: estimate.referenceQuantity,
@@ -178,6 +178,28 @@ for (let seed = 0; seed < 56; seed++) {
     medicationHistory: [{ effectiveAt: from.toISOString(), medication, unit: "unidade" }],
   }), to.toISOString());
 }
+const physicalCountRegimen = regimen({
+  intake: tabletIntake(0.5),
+  posology: { type: "daily", timesPerDay: 1, times: ["10:00"], notes: "" },
+});
+const physicalCountHistory = [
+  { effectiveAt: base, medication: { ...physicalCountRegimen, intake: undefined }, unit: "unidade" },
+  { effectiveAt: "2026-10-27T15:00:00-03:00", medication: physicalCountRegimen, unit: "unidade" },
+];
+add("confirmed current intake cannot fill a gap since the old balance",
+  item(physicalCountRegimen, { medicationHistory: physicalCountHistory }), "2026-10-28T10:00:00-03:00");
+for (const reference of ["2026-10-28T09:59:59.999999-03:00", "2026-10-28T10:00:00-03:00", "2026-10-28T10:00:00.000001-03:00"]) {
+  for (const now of ["2026-10-28T10:00:00-03:00", "2026-10-28T10:00:00.001-03:00", "2026-10-29T10:00:00-03:00"]) {
+    for (const total of [0, 1.625]) {
+      add(`physical count ${total} at ${reference}, as of ${now}`, item(physicalCountRegimen, {
+        medicationHistory: physicalCountHistory, stockReferenceAt: reference, total,
+      }), now);
+    }
+  }
+}
+add("a current regimen without snapshots cannot substitute for history",
+  item(physicalCountRegimen, { medicationHistory: undefined }));
+
 // Only generated, synthetic fixtures are emitted; no credentials or live rows.
 console.log(`do $parity$
 declare fixture jsonb; actual jsonb; expected jsonb; checked integer := 0; failures jsonb := '[]'::jsonb;

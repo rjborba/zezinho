@@ -1,9 +1,10 @@
 "use client";
 
 import { urgencyColors, detailIcon, detailNote } from "@/lib/ui-styles";
+import { Button } from "@/components/ui/button";
 import { Package } from "lucide-react";
 import {
-  getMedicationRestockForecast,
+  projectMedicationRestock,
   getMedicationStockEstimate,
   medicationStockUrgency,
   medicationStockPerDose,
@@ -13,7 +14,7 @@ import { isTablet } from "@/lib/medications";
 import { useCurrentTime } from "@/lib/use-current-time";
 import { formatDate, formatQuantity, unitLabel } from "@/lib/units";
 
-export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
+export function MedicationCalculatedStock({ item, onConfirmBalance }: { item: MedicationStock; onConfirmBalance?: () => void }) {
   const now = useCurrentTime();
   if (!item.medication || !isTablet(item.medication)) {
     const scheduled = item.scheduledStockAdjustment;
@@ -34,7 +35,7 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
   const date = now === null ? null : new Date(now);
   const estimate = date ? getMedicationStockEstimate(item, date) : null;
   const estimated = estimate?.status === "estimated";
-  const forecast = date && estimated ? getMedicationRestockForecast(item, date) : null;
+  const forecast = date && estimated ? projectMedicationRestock(item, estimate.remaining, date) : null;
   const urgency = medicationStockUrgency(forecast, estimated && estimate.exhausted);
   const daysLeft = estimated && estimate.exhausted ? 0 : forecast?.status === "estimated" ? forecast.daysLeft : null;
   const referenceAt = estimated ? estimate.referenceAt : (item.stockReferenceAt ?? item.lastRestockedAt);
@@ -120,12 +121,17 @@ export function MedicationCalculatedStock({ item }: { item: MedicationStock }) {
         </>
       ) : (
         <>
-          <p className="text-sm font-semibold">Estimativa indisponível</p>
+          <p className="text-sm font-semibold">
+            {estimate.reason === "countRequired" ? "Saldo físico a confirmar" : "Sem estimativa de estoque"}
+          </p>
           <p className={detailNote}>{estimate.message}</p>
           {item.hasEntries && (
             <p className={detailNote}>
               Saldo de referência: {formatQuantity(item.total, item.unit)} {unitLabel(item.unit, "short", item.total)}.
             </p>
+          )}
+          {estimate.reason === "countRequired" && onConfirmBalance && (
+            <Button className="mt-3 min-h-11" type="button" variant="outline" onClick={onConfirmBalance}>Confirmar saldo físico</Button>
           )}
           {!item.hasEntries && scheduled && (
             <p className={detailNote}>
