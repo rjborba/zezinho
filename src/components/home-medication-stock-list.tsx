@@ -11,9 +11,7 @@ import { Placeholder } from "@/components/ui/feedback";
 import { matchesCatalogSearch } from "@/lib/catalog-search";
 import { dosageLabel, isTablet } from "@/lib/medications";
 import {
-  projectMedicationRestock,
-  getMedicationStockEstimate,
-  medicationStockUrgency,
+  medicationRows,
   medicationStockPerDose,
 } from "@/lib/medication-stock";
 import type { InventoryItem } from "@/lib/types";
@@ -36,20 +34,7 @@ export function HomeMedicationStockList({
   const now = useCurrentTime();
   const date = now === null ? null : new Date(now);
   const filteredItems = query.trim() ? items.filter((item) => matchesCatalogSearch(item, query)) : items;
-  const rows = filteredItems
-    .map((item) => {
-      const estimate =
-        date && item.medication && isTablet(item.medication) ? getMedicationStockEstimate(item, date) : null;
-      const forecast = date && estimate?.status === "estimated" ? projectMedicationRestock(item, estimate.remaining, date) : null;
-      const daysLeft =
-        estimate?.status === "estimated" && estimate.exhausted
-          ? 0
-          : forecast?.status === "estimated"
-            ? forecast.daysLeft
-            : Infinity;
-      return { item, estimate, forecast, daysLeft };
-    })
-    .sort((a, b) => (a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft));
+  const rows = medicationRows(filteredItems, date);
 
   return (
     <>
@@ -70,8 +55,7 @@ export function HomeMedicationStockList({
       )}
       {rows.length > 0 ? (
         <ul className={listSurface} aria-label="Estoque de medicamentos">
-          {rows.map(({ item, estimate, forecast }) => {
-            const urgency = medicationStockUrgency(forecast, estimate?.status === "estimated" && estimate.exhausted);
+          {rows.map(({ item, estimate, forecast, urgency }) => {
             return (
               <li
                 data-urgency={urgency ?? "normal"}

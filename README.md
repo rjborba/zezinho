@@ -111,3 +111,7 @@ Aplique os arquivos de `db/migrations/` em ordem. Eles são a fonte do esquema, 
 No Coolify, configure `ZEZINHO_DATABASE_URL` como variável de execução. O usuário de conexão do aplicativo herda as permissões do papel `anon`. Configure também o hash da senha compartilhada e a chave de sessão conforme `.env.example`.
 
 Um push no `main` executa o workflow `Zezinho checks` no GitHub. Na VPS, o timer `zezinho-coolify.timer` consulta o resultado a cada 90 segundos e só envia ao Coolify o commit exato aprovado. O deploy atualiza o Next.js e preserva o volume PostgreSQL.
+
+## MCP privado do Alfredo
+
+O listener Node é separado do Next e vem desabilitado. Consulte a [matriz de ações, permissões e testes](docs/mcp.md) e o [runbook de implantação privada e conexão ao Hermes](docs/mcp-operacao.md). A integração sintética roda com `npm run test:mcp` após preparar os pré-requisitos do runbook.

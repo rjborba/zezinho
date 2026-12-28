@@ -82,7 +82,7 @@ test("normal catalog edits leave the separate database special-control flag unto
     "next/cache": { revalidatePath() {}, updateTag() {} },
     "@/lib/catalog-validation": { parseCatalogForm: () => ({ data: payload }) },
     "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
-      insert() { return { values: async (data) => { updated = data; } }; },
+      insert() { return { values: (data) => { updated = data; return { returning: async () => [{ id: "medication" }] }; } }; },
       transaction(work) { return work(this); },
       select() { return { from() { return this; }, where() { return this; }, for: async () => [] }; },
       update() { return {
@@ -105,7 +105,7 @@ test("catalog actions save explicit special-control choices and preserve omitted
   const { createItemAction, updateItemAction } = loadSource("app/actions.ts", {
     "next/cache": { revalidatePath() {}, updateTag() {} },
     "@/lib/db": { isDatabaseConfigured: () => true, getDb: () => ({
-      insert() { return { values: async (data) => { saved = data; } }; },
+      insert() { return { values: (data) => { saved = data; return { returning: async () => [{ id: "medication" }] }; } }; },
       transaction(work) { return work(this); },
       select() { return { from() { return this; }, where() { return this; }, for: async () => [] }; },
       update() { return {

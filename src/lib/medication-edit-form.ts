@@ -20,6 +20,7 @@ export function medicationEditFormData(
   item: Pick<InventoryItem, "id" | "name" | "kind" | "unit" | "medication" | "requiresSpecialControl">,
   section: MedicationEditSection,
   changes: FormData,
+  { patchSchedule = false } = {},
 ): FormData {
   const medication = item.medication;
   if (!medication) throw new Error("Cadastro de medicamento incompleto.");
@@ -60,6 +61,7 @@ export function medicationEditFormData(
     fields.push("intakeAmount");
   }
   for (const key of fields) {
+    if (patchSchedule && section === "posology" && !changes.has(key)) continue;
     data.delete(key);
     for (const value of changes.getAll(key)) data.append(key, value);
   }

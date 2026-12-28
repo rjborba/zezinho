@@ -238,3 +238,21 @@ export function medicationStockUrgency(forecast: MedicationRestockForecast | nul
   if (forecast.daysLeft <= 3) return "soon";
   return forecast.daysLeft <= 5 ? "week" : null;
 }
+
+export function medicationRows(items: InventoryItem[], date: Date | null) {
+  return items
+    .map((item) => {
+      const estimate =
+        date && item.medication && isTablet(item.medication) ? getMedicationStockEstimate(item, date) : null;
+      const forecast = date && estimate?.status === "estimated" ? projectMedicationRestock(item, estimate.remaining, date) : null;
+      const daysLeft =
+        estimate?.status === "estimated" && estimate.exhausted
+          ? 0
+          : forecast?.status === "estimated"
+            ? forecast.daysLeft
+            : Infinity;
+      const urgency = medicationStockUrgency(forecast, estimate?.status === "estimated" && estimate.exhausted);
+      return { item, estimate, forecast, daysLeft, urgency };
+    })
+    .sort((a, b) => (a.daysLeft === b.daysLeft ? 0 : a.daysLeft - b.daysLeft));
+}

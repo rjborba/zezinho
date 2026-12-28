@@ -5,24 +5,34 @@ import type { MedicationDetails, RecordKind, StockEntryType, StockUnit } from "@
 
 // The SQL migrations own constraints, policies, and triggers. These declarations
 // map the existing tables for typed queries.
-export const items = pgTable("items", {
-  id: uuid("id").defaultRandom().primaryKey(),
+const itemsFields = () => ({
   name: text("name").notNull(),
   unit: text("unit").$type<StockUnit>().notNull(),
   kind: text("kind").$type<RecordKind>().notNull().default("item"),
   medication: jsonb("medication").$type<MedicationDetails>(),
   requires_special_control: boolean("requires_special_control").notNull().default(false),
+});
+// Limit INSERT to writable columns. Drizzle also names omitted columns with DEFAULT.
+export const newItems = pgTable("items", itemsFields());
+export const items = pgTable("items", {
+  ...itemsFields(),
+  id: uuid("id").defaultRandom().primaryKey(),
   archived_at: timestamp("archived_at", { withTimezone: true, mode: "string" }),
   created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 });
 
-export const stockEntries = pgTable("stock_entries", {
-  id: uuid("id").defaultRandom().primaryKey(),
+const stockEntriesFields = () => ({
   item_id: uuid("item_id").notNull().references(() => items.id, { onDelete: "restrict" }),
   quantity: numeric("quantity", { precision: 12, scale: 3, mode: "number" }).notNull(),
   remaining_quantity: numeric("remaining_quantity", { precision: 12, scale: 3, mode: "number" }),
   entry_type: text("entry_type").$type<StockEntryType>().notNull().default("purchase"),
   created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+});
+// Limit INSERT to writable columns. Drizzle also names omitted columns with DEFAULT.
+export const newStockEntries = pgTable("stock_entries", stockEntriesFields());
+export const stockEntries = pgTable("stock_entries", {
+  ...stockEntriesFields(),
+  id: uuid("id").defaultRandom().primaryKey(),
 });
 
 export const medicationScheduleHistory = pgTable("medication_schedule_history", {

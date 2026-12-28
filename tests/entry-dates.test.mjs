@@ -177,6 +177,7 @@ function actionsFixture(options = {}) {
         values(data) {
           if (options.failInsert) throw new Error("synthetic insert failure");
           writes.push({ type: "insert", table: getTableName(table), data });
+          return { returning: async () => [{ id: "entry" }] };
         },
       };
     },
