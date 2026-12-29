@@ -74,7 +74,7 @@ export function projectMedicationRestock(
   }
   if (item.unit !== "unidade") return unavailable("A previsão de comprimidos exige estoque em unidades.");
   const consumption = medicationStockPerDose(medication, item.unit);
-  if (!consumption) return unavailable("Informe a quantidade de comprimidos por tomada para calcular a previsão.");
+  if (!consumption) return unavailable("Informe a quantidade de comprimidos por dose para calcular a previsão.");
 
   const times = posology.times;
   if (!times || times.length !== frequency || times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
@@ -187,7 +187,7 @@ export function getMedicationStockEstimate(item: MedicationStock, now: Date): Me
   if (item.medication.posology.type === "free") return unavailable("Uso conforme necessidade: sem previsão automática. Confira o saldo manualmente.");
   if (item.unit !== "unidade") return unavailable("A previsão de comprimidos exige estoque em unidades.");
   const currentConsumption = medicationStockPerDose(item.medication, item.unit);
-  if (!currentConsumption) return unavailable("Informe a quantidade por tomada no cadastro para calcular a estimativa.");
+  if (!currentConsumption) return unavailable("Informe a quantidade por dose no cadastro para calcular a estimativa.");
   if (Number.isFinite(current) && countDoses(item.medication, current, current, false, false) === null) {
     return unavailable("Revise a frequência, os horários e o período da posologia.");
   }

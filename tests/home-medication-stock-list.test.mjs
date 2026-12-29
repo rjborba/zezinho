@@ -112,10 +112,10 @@ test("the compact balance shows live estimated units and opens an auditable refe
     assert.match(html, /Saldo de referência/);
     assert.match(html, /23 un\./);
     assert.match(html, /Data de referência · Recife/);
-    assert.match(html, /2 tomadas previstas/);
+    assert.match(html, /2 doses previstas/);
     assert.match(html, /Não confirma que as doses foram administradas/);
     const missing = render([item({ ...record, medication: { ...medication, intake: undefined } })]);
-    assert.match(missing, /Quantidade por tomada não informada/);
+    assert.match(missing, /Quantidade por dose não informada/);
     assert.doesNotMatch(missing, /estimadas|registradas/);
     const prn = { ...medication, posology: { type: "free", instructions: "Se necessário" } };
     assert.match(render([item({ ...record, medication: prn, total: 4 })]), /Uso conforme necessidade: sem previsão automática/);
@@ -169,7 +169,7 @@ test("home displays the current calculated balance, refill date and color band w
     assert.doesNotMatch(partial, /Acaba em/);
     uiNow = Date.parse("2026-10-27T10:00:00-03:00");
     const unknown = render([{ ...record, medication: { ...medication, intake: undefined } }]);
-    assert.match(unknown, /Quantidade por tomada não informada/);
+    assert.match(unknown, /Quantidade por dose não informada/);
     assert.doesNotMatch(unknown, /home-stock-coverage/);
     assert.match(unknown, /data-urgency="normal"/);
     const prn = render([{ ...record, medication: { ...medication, posology: { type: "free", instructions: "Se necessário" } } }]);

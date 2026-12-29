@@ -18,13 +18,13 @@ function sourceLoader(overrides = {}, globals = {}) {
     const source = readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
     const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const result = { exports: {} };
-    runInThisContext(`(function(require, module, exports, Date, document, setTimeout, clearTimeout) { ${compiled}\n})`)((specifier) => {
+    runInThisContext(`(function(require, module, exports, Date, document, setTimeout, clearTimeout, window, setInterval, clearInterval) { ${compiled}\n})`)((specifier) => {
       if (specifier in overrides) return overrides[specifier];
     if (specifier === "@/lib/require-access") return { requireAccess: async () => {} };
       if (specifier.startsWith("@/")) return load(`${specifier.slice(2)}.${specifier.startsWith("@/components/") ? "tsx" : "ts"}`);
       assert.ok(["react", "react/jsx-runtime", "lucide-react", "drizzle-orm", "drizzle-orm/pg-core", "clsx", "tailwind-merge", "class-variance-authority", "@radix-ui/react-slot"].includes(specifier), specifier);
       return require(specifier);
-    }, result, result.exports, globals.Date ?? Date, globals.document, globals.setTimeout ?? setTimeout, globals.clearTimeout ?? clearTimeout);
+    }, result, result.exports, globals.Date ?? Date, globals.document, globals.setTimeout ?? setTimeout, globals.clearTimeout ?? clearTimeout, globals.window, globals.setInterval ?? setInterval, globals.clearInterval ?? clearInterval);
     modules.set(path, result.exports);
     return result.exports;
   };
@@ -565,4 +565,56 @@ test("medication-only inventory preserves history when newer general entries fil
   assert.equal(full.items.length, 2);
   assert.equal(full.recentEntries.length, 20);
   assert.ok(full.recentEntries.every((entry) => entry.kind === "item"));
+});
+
+test("the shared clock wakes at the Recife dose minute, suspends while hidden and catches up on return", () => {
+  let clock = Date.parse("2026-10-27T08:59:59-03:00");
+  const documentEvents = new Map();
+  const windowEvents = new Map();
+  const eventTarget = (events) => ({
+    addEventListener: (event, callback) => events.set(event, callback),
+    removeEventListener: (event) => events.delete(event),
+  });
+  const document = { ...eventTarget(documentEvents), hidden: false };
+  let timer;
+  let subscribe;
+  let getSnapshot;
+  const setTimer = (callback, delay) => {
+    assert.equal(timer, undefined, "one shared timer");
+    timer = { callback, delay };
+    return timer;
+  };
+  const clearTimer = (id) => { if (timer === id) timer = undefined; };
+  const { useCurrentTime } = sourceLoader({
+    react: { useSyncExternalStore: (start, snapshot) => { subscribe = start; getSnapshot = snapshot; } },
+  }, {
+    Date: class extends Date { static now() { return clock; } },
+    document, window: eventTarget(windowEvents),
+    setTimeout: setTimer, clearTimeout: clearTimer, setInterval: setTimer, clearInterval: clearTimer,
+  })("lib/use-current-time.ts");
+  useCurrentTime();
+  const updates = [];
+  const unsubscribe = subscribe(() => updates.push(getSnapshot()));
+  const second = subscribe(() => {});
+  assert.equal(timer.delay, 1000);
+  clock += 1000;
+  const wake = timer.callback;
+  timer = undefined;
+  wake();
+  assert.equal(updates.at(-1), Date.parse("2026-10-27T09:00:00-03:00"));
+  document.hidden = true;
+  documentEvents.get("visibilitychange")();
+  assert.equal(timer, undefined);
+  clock += 60_000;
+  document.hidden = false;
+  documentEvents.get("visibilitychange")();
+  assert.equal(updates.at(-1), clock);
+  clock += 7000;
+  windowEvents.get("focus")();
+  assert.equal(updates.at(-1), clock);
+  assert.equal(timer.delay, 8000);
+  unsubscribe();
+  second();
+  assert.equal(timer, undefined);
+  assert.equal(documentEvents.size + windowEvents.size, 0);
 });

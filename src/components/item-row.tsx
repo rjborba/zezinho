@@ -50,6 +50,7 @@ export function ItemRow({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const now = useCurrentTime();
   const isMedication = item.kind === "medicamento";
+  const dose = item.medication && intakeLabel(item.medication);
   const editId = `edit-item-${item.id}`;
   const editForm = editing && <ItemForm item={item} disabled={disabled} onCancel={() => setEditing(false)} />;
 
@@ -96,9 +97,9 @@ export function ItemRow({
               {now !== null && (
                 <Badge variant="secondary">{periodStatus(item.medication.period, calendarNow(now).date)}</Badge>
               )}
-              {item.medication.intake && <span className="font-medium">{intakeLabel(item.medication)}</span>}
+              {dose && <span className="font-medium">{dose}</span>}
               {item.unit === "unidade" && isTablet(item.medication) && !medicationStockPerDose(item.medication, item.unit) && (
-                <span className="font-semibold text-amber-900">Quantidade por tomada não informada</span>
+                <span className="font-semibold text-amber-900">Quantidade por dose não informada</span>
               )}
             </div>
           )}

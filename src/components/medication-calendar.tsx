@@ -22,9 +22,11 @@ import {
   isCalendarDate,
   type CalendarView,
 } from "@/lib/medication-calendar";
-import { dosageLabel, intakeLabel, routeLabel } from "@/lib/medications";
+import { getMedicationStockEstimate } from "@/lib/medication-stock";
+import { distinctProductForm, dosageLabel, formIntakeUnit, intakeLabel, isTablet, medicationQuantityLabel, routeLabel } from "@/lib/medications";
 import type { MedicationDetails } from "@/lib/types";
 import { useCurrentTime } from "@/lib/use-current-time";
+import { formatQuantity, unitLabel } from "@/lib/units";
 
 const MIN_DATE = "0001-01-08";
 const MAX_DATE = "9999-12-24";
@@ -48,10 +50,33 @@ const eventColors = [
   "border-[#dacfea] border-l-[#8c6daf] bg-[#f0eaf7] text-[#664586]",
 ];
 
+function currentBalanceLabel(item: EditableItem, date: Date) {
+  const { medication, total, unit, hasEntries, scheduledStockAdjustment } = item;
+  const confirmedTablets = unit === "unidade" && formIntakeUnit(medication?.productForm ?? "") === "comprimido";
+  const quantityLabel = (quantity: number) => confirmedTablets
+    ? medicationQuantityLabel(quantity, "comprimido")
+    : `${formatQuantity(quantity, unit)} ${unitLabel(unit)}`;
+  const hasBalance = hasEntries && Number.isFinite(total) && total >= 0;
+  if (medication && isTablet(medication) && medication.posology.type !== "free") {
+    if (unit !== "unidade" && hasBalance) return `Saldo de referência: ${quantityLabel(total)}`;
+    const estimate = getMedicationStockEstimate(item, date);
+    if (estimate.status === "estimated") {
+      return `Saldo estimado: ${quantityLabel(estimate.remaining)}`;
+    }
+    if (hasEntries) {
+      return estimate.reason === "countRequired" ? "Saldo físico a confirmar" : "Sem estimativa de estoque";
+    }
+  } else if (hasBalance) {
+    return `Saldo: ${quantityLabel(total)}`;
+  }
+  return scheduledStockAdjustment ? "Saldo agendado" : "Saldo não informado";
+}
+
 function CalendarMedicationCard({
   name,
   medication,
   requiresSpecialControl,
+  balance,
   timeLabel,
   color,
   onSelect,
@@ -59,19 +84,23 @@ function CalendarMedicationCard({
   name: string;
   medication: MedicationDetails | null;
   requiresSpecialControl: boolean;
+  balance: string | undefined;
   timeLabel: string;
   color?: number;
   onSelect: () => void;
 }) {
-  const dosage = medication ? dosageLabel(medication) : "Cadastro incompleto";
+  const dosage = medication && dosageLabel(medication, true);
   const intake = medication && intakeLabel(medication);
+  const dose = intake ? `Dose: ${intake}` : "";
+  const form = medication && distinctProductForm(medication);
+  const concentration = dosage ? `Concentração: ${dosage}` : medication ? "" : "Cadastro incompleto";
   const administrationRoute = medication ? routeLabel(medication).trim() : "";
 
   return (
     <button
       type="button"
       className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-l-[3px] p-3 text-left text-sm leading-normal wrap-anywhere hover:brightness-95 group-data-[calendar-state=past]/time:border-[#d8ded8] group-data-[calendar-state=past]/time:border-l-[#a3ada5] group-data-[calendar-state=past]/time:bg-[#f2f4f1] group-data-[calendar-state=past]/time:text-[#59655c] [&>svg]:shrink-0 [&>svg]:opacity-65 ${color === undefined ? "border-dashed border-input bg-card text-muted-foreground" : eventColors[color]}`}
-      aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dosage, intake, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`}
+      aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dose, form, concentration, balance, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`}
       onClick={onSelect}
     >
       <span className="grid min-w-0 flex-1 gap-2 sm:group-data-[view=day]/view:flex sm:group-data-[view=day]/view:flex-wrap sm:group-data-[view=day]/view:items-center [&>span]:max-w-full">
@@ -96,10 +125,10 @@ function CalendarMedicationCard({
           )}
         </span>
         <span className="grid gap-0.5 text-sm tabular-nums">
-          {intake && <strong>{intake}</strong>}
-          {(medication?.productForm || dosage) && (
-            <span>{[medication?.productForm, dosage].filter(Boolean).join(" · ")}</span>
-          )}
+          {dose && <strong>{dose}</strong>}
+          {form && <span>{form}</span>}
+          {concentration && <span>{concentration}</span>}
+          <span className="text-xs font-semibold">{balance}</span>
         </span>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
@@ -120,6 +149,9 @@ export function MedicationCalendar({ items, disabled = false }: { items: Editabl
 
 function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now: number; disabled: boolean }) {
   const today = calendarNow(now);
+  const currentDate = new Date(now);
+  // A week's cards all share one current balance per medication.
+  const balances = new Map(items.map((item) => [item.id, currentBalanceLabel(item, currentDate)]));
   const [view, setView] = useState<CalendarView>("day");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarSelection | null>(null);
@@ -395,6 +427,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                                 name={event.name}
                                 medication={event.medication}
                                 requiresSpecialControl={event.requiresSpecialControl}
+                                balance={balances.get(event.itemId)}
                                 timeLabel={event.time}
                                 color={event.color}
                                 onSelect={() =>
@@ -425,6 +458,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                               name={item.name}
                               medication={item.medication}
                               requiresSpecialControl={item.requiresSpecialControl}
+                              balance={balances.get(item.id)}
                               timeLabel="Horário não definido"
                               onSelect={() => setSelectedEvent({ itemId: item.id, date: day.date, time: null, reason })}
                             />

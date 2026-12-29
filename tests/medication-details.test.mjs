@@ -37,6 +37,8 @@ const { parseCatalogForm } = load("lib/catalog-validation.ts");
 const { ItemForm } = load("components/item-form.tsx");
 const { ItemRow } = load("components/item-row.tsx");
 const { MedicationDetailsDialog } = load("components/medication-details-dialog.tsx");
+const { MedicationSummary } = load("components/medication-summary.tsx");
+const { MedicationCalendar } = load("components/medication-calendar.tsx");
 const { MedicationCalculatedStock } = load("components/medication-calculated-stock.tsx");
 const item = {
   id: "association", name: "Associação", kind: "medicamento", unit: "unidade", requiresSpecialControl: true,
@@ -283,7 +285,7 @@ test("the list flags missing consumption, and retains the final day in Recife", 
     uiNow = Date.parse("2027-01-01T02:59:59Z");
     const legacy = { ...item, medication: { ...item.medication, stockPerDose: undefined } };
     const row = () => renderToStaticMarkup(createElement(ItemRow, { item: legacy }));
-    assert.match(row(), /Quantidade por tomada não informada/);
+    assert.match(row(), /Quantidade por dose não informada/);
     assert.match(row(), /Termina hoje/);
     uiNow += 1000;
     assert.match(row(), /Encerrado/);
@@ -308,7 +310,7 @@ test("obsolete deductions are absent from agenda details", () => {
   const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, {
     item: { ...item, medication }, disabled: false, onClose() {}, doseContext: { date: "2026-10-27", time: "08:00" },
   }));
-  assert.match(html, /0,5 comprimido por tomada/);
+  assert.match(html, /0,5 comprimido/);
   assert.doesNotMatch(html, /Desconto|Revisar e confirmar/);
 });
 
@@ -378,7 +380,7 @@ test("a saved form mismatch stays visible outside the editor until the prescript
   const record = { ...item, medication: { ...item.medication, productForm: "Cápsula", intake: { amount: 0.5, unit: "comprimido", stockMode: "same" } } };
   const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
   assert.match(html, /Unidade registrada diferente da forma/);
-  assert.match(html, /0,5 comprimido por tomada/);
+  assert.match(html, /0,5 comprimido/);
 });
 
 test("non-tablet editors omit automatic fields, retain legacy values and show the manual balance", () => {
@@ -484,8 +486,8 @@ test("legacy tablets can save a fractional intake while keeping existing unspeci
 test("details show an unknown intake even when a legacy deduction is present", () => {
   const record = { ...item, medication: { ...item.medication, stockPerDose: 0.5 } };
   const html = renderToStaticMarkup(createElement(MedicationDetailsDialog, { item: record, onClose() {} }));
-  assert.match(html, /Quantidade por tomada não informada/);
-  assert.doesNotMatch(html, /Desconto registrado|0,5 comprimido por tomada/);
+  assert.match(html, /Quantidade por dose não informada/);
+  assert.doesNotMatch(html, /Desconto registrado|0,5 comprimido/);
 });
 
 test("posology edits omit the physical count field", () => {
@@ -532,6 +534,110 @@ test("historical gaps show an estimate and a future unestimable change offers a 
     }] });
     assert.match(blocked, /última mudança de posologia/);
     assert.match(blocked, /aria-label="Editar saldo"/);
+  } finally {
+    uiNow = null;
+  }
+});
+
+test("agenda uses current Recife stock on every dose card, independently of its time", () => {
+  const tablet = {
+    ...item, hasEntries: true, total: 10, stockReferenceAt: "2026-10-27T08:00:00-03:00",
+    medication: { ...item.medication, dosage: { amount: 25, unit: "mg" },
+      intake: { amount: 1, unit: "comprimido" }, period: { type: "indefinite" },
+      posology: { type: "daily", timesPerDay: 2, times: ["09:00", "21:00"], notes: "" } },
+  };
+  const projected = { ...tablet, projectionCheckpoints: [{
+    effectiveAt: "2026-10-27T08:30:00-03:00", quantity: 8, unit: "unidade",
+    stockReferenceAt: tablet.stockReferenceAt, stockReferenceQuantity: 10,
+  }] };
+  const render = (record = tablet) => renderToStaticMarkup(createElement(MedicationCalendar, { items: [record] }));
+  try {
+    uiNow = Date.parse("2026-10-27T08:59:59.999-03:00");
+    const before = render();
+    assert.equal((before.match(/Saldo estimado: 10 comprimidos/g) ?? []).length, 4);
+    assert.match(before, />Dose: 1 comprimido</);
+    assert.match(before, />Concentração: 25 mg</);
+    assert.doesNotMatch(before, /Comprimido ·|por tomada/);
+    assert.match(render(projected), />Saldo estimado: 8 comprimidos</);
+    uiNow += 1;
+    const after = render();
+    assert.equal((after.match(/Saldo estimado: 9 comprimidos/g) ?? []).length, 4);
+    assert.match(after, /21:00[^"]*Saldo estimado: 9 comprimidos/);
+    assert.match(render(projected), />Saldo estimado: 7 comprimidos</);
+  } finally {
+    uiNow = null;
+  }
+});
+
+test("agenda preserves distinct forms, association ingredients and doses and identifies reliable manual stock", () => {
+  const free = { type: "free", instructions: "Orientação da tomada cadastrada" };
+  const tablet = {
+    ...item, hasEntries: true, total: 10, stockReferenceAt: "2026-10-27T08:00:00-03:00",
+    medication: { ...item.medication, intake: { amount: 0.5, unit: "comprimido" }, posology: free },
+  };
+  const items = [
+    tablet,
+    { ...tablet, id: "manual", name: "Solução manual", unit: "ml", total: 0,
+      medication: { ...tablet.medication, productForm: "Solução", intake: { amount: 2, unit: "mL" } } },
+    { ...tablet, id: "missing", name: "Sem saldo", hasEntries: false, total: 0,
+      medication: { ...tablet.medication, productForm: undefined, intake: undefined } },
+    { ...tablet, id: "check", name: "Contagem pendente", projectionCheckpoints: [{
+      effectiveAt: "2026-10-27T08:30:00-03:00", quantity: null, unit: "unidade",
+      stockReferenceAt: tablet.stockReferenceAt, stockReferenceQuantity: 10,
+    }], medication: { ...tablet.medication,
+      posology: { type: "daily", timesPerDay: 1, times: ["09:00"], notes: "" } } },
+  ];
+  try {
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    const html = renderToStaticMarkup(createElement(MedicationCalendar, { items }));
+    assert.match(html, /Solução manual[^"]*Dose: 2 mL[^"]*Solução[^"]*Ingrediente A: 400 mg \+ Ingrediente B: 80 mg[^"]*Saldo: 0 ml/);
+    assert.match(html, /Associação[^"]*Dose: 0,5 comprimido[^"]*Saldo: 10 comprimidos/);
+    assert.match(html, /Sem saldo[^"]*Saldo não informado/);
+    assert.match(html, /Contagem pendente[^"]*Saldo físico a confirmar/);
+    assert.doesNotMatch(html, /Saldo estimado:|por tomada/);
+  } finally {
+    uiNow = null;
+  }
+});
+
+test("agenda names the stock quantity in tablets only when the stored form and stock unit agree", () => {
+  const tablet = {
+    ...item, hasEntries: true, total: 1.5, stockReferenceAt: "2026-10-27T08:00:00-03:00",
+    medication: { ...item.medication, intake: { amount: 0.5, unit: "comprimido" },
+      posology: { type: "daily", timesPerDay: 1, times: ["09:00"], notes: "" } },
+  };
+  const render = (overrides = {}) =>
+    renderToStaticMarkup(createElement(MedicationCalendar, { items: [{ ...tablet, ...overrides }] }));
+  try {
+    uiNow = Date.parse("2026-10-27T08:59:59-03:00");
+    assert.match(render(), />Saldo estimado: 1,5 comprimidos</);
+    uiNow += 1000;
+    assert.match(render(), />Saldo estimado: 1 comprimido</);
+    assert.match(render({ total: 1 }), />Saldo estimado: 0,5 comprimido</);
+    assert.match(render({ total: 0.5 }), />Saldo estimado: 0 comprimidos</);
+    assert.match(render({ unit: "ml" }), />Saldo de referência: 1,5 ml</);
+    assert.match(render({ medication: { ...tablet.medication, productForm: undefined } }), />Saldo estimado: 1 un\.</);
+  } finally {
+    uiNow = null;
+  }
+});
+
+test("malformed legacy intakes do not invent a dose or repeat a misleading quantity in web views", () => {
+  const fixtures = [1, "comprimido", [1, "comprimido"], {}, { amount: 1 }, { unit: "comprimido" },
+    { amount: "1", unit: "comprimido" }, { amount: 1, unit: ["comprimido"] }, { amount: 1, unit: "" }];
+  try {
+    uiNow = Date.parse("2026-10-27T09:00:00-03:00");
+    for (const intake of fixtures) {
+      const medication = { ...item.medication, intake,
+        posology: { type: "daily", timesPerDay: 1, times: ["09:00"], notes: "" } };
+      const props = { item: { ...item, medication }, disabled: false, onClose() {} };
+      const calendar = renderToStaticMarkup(createElement(MedicationCalendar, { items: [props.item] }));
+      assert.doesNotMatch(calendar, /Dose:|undefined|NaN/);
+      assert.match(calendar, />Comprimido</);
+      assert.doesNotMatch(renderToStaticMarkup(createElement(MedicationSummary, { medication })), /<dt>Dose<\/dt>/);
+      assert.match(renderToStaticMarkup(createElement(MedicationDetailsDialog, props)), /Quantidade por dose não informada/);
+      assert.doesNotMatch(renderToStaticMarkup(createElement(ItemForm, { ...props, section: "form" })), /NaN|undefined comprimido/);
+    }
   } finally {
     uiNow = null;
   }

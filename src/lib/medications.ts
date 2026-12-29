@@ -64,12 +64,34 @@ export function periodLabel(medication: MedicationDetails): string {
   return `${formatDate(medication.period.startDate)} a ${formatDate(medication.period.endDate)}`;
 }
 
+export function medicationQuantityLabel(amount: number, unit: string) {
+  const singular = unit.toLowerCase() === "gotas" ? unit.slice(0, -1) : unit;
+  const plural = (amount === 0 || amount > 1)
+    && !["ml", "mg", "g", "mcg", "ui"].includes(singular.toLowerCase())
+    && !singular.endsWith("s");
+  const label = plural ? (singular === "aplicação" ? "aplicações" : singular + "s") : singular;
+  return `${amount.toLocaleString("pt-BR")} ${label}`;
+}
+
+function displayableIntake(intake: MedicationDetails["intake"]) {
+  // Persisted legacy JSON may be incomplete or may predate the structured dose.
+  if (typeof intake?.amount !== "number" || !Number.isFinite(intake.amount) || intake.amount <= 0
+    || typeof intake.unit !== "string" || !intake.unit.trim()) return undefined;
+  return { amount: intake.amount, unit: intake.unit.trim() };
+}
+
 export function intakeLabel({ intake }: MedicationDetails) {
-  if (!intake) return "";
-  const { amount, unit } = intake;
-  const plural = amount > 1 && !["mL", "mg", "g", "UI"].includes(unit);
-  const label = plural ? (unit === "aplicação" ? "aplicações" : unit + "s") : unit;
-  return `${amount.toLocaleString("pt-BR")} ${label} por tomada`;
+  const dose = displayableIntake(intake);
+  return dose ? medicationQuantityLabel(dose.amount, dose.unit) : "";
+}
+
+// In compact views, the explicit dose can already identify the product form.
+export function distinctProductForm({ productForm, intake }: MedicationDetails) {
+  if (!productForm) return "";
+  const dose = displayableIntake(intake);
+  if (!dose) return productForm;
+  const drops = productForm.trim().toLowerCase() === "gotas" && /^gotas?$/i.test(dose.unit);
+  return drops || formIntakeUnit(productForm) === dose.unit ? "" : productForm;
 }
 
 export function periodStatus(period: MedicationDetails["period"], today: string) {

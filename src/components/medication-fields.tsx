@@ -74,7 +74,7 @@ export function MedicationFields({
   const unit = existingUnit ?? "unidade";
   const mapping = medication && (
     <p className="text-sm wrap-anywhere">
-      {intakeLabel(medication) || "Tomada não registrada"} · Estoque em {unitLabel(unit, "long")}.
+      {intakeLabel(medication) || "Dose não registrada"} · Estoque em {unitLabel(unit, "long")}.
     </p>
   );
 
@@ -169,7 +169,7 @@ export function MedicationFields({
         <FormSection title="Posologia" icon={Clock3}>
           {tablet && (!section || section === "posology") && (
             <Field>
-              <Label htmlFor={id + "-amount"}>Comprimidos por tomada</Label>
+              <Label htmlFor={id + "-amount"}>Comprimidos por dose</Label>
               <Input
                 id={id + "-amount"}
                 name="intakeAmount"

@@ -10,7 +10,7 @@ import {
   medicationStockPerDose,
   type MedicationStock,
 } from "@/lib/medication-stock";
-import { isTablet } from "@/lib/medications";
+import { intakeLabel, isTablet } from "@/lib/medications";
 import { useCurrentTime } from "@/lib/use-current-time";
 import { formatDate, formatQuantity, unitLabel } from "@/lib/units";
 
@@ -182,7 +182,7 @@ export function MedicationCalculatedStock({ item, editButton }: { item: Medicati
                 </dt>
                 <dd>
                   {formatQuantity(estimate.consumed, item.unit)} {unitLabel(item.unit)} · {estimate.doses}{" "}
-                  {estimate.doses === 1 ? "tomada prevista" : "tomadas previstas"}
+                  {estimate.doses === 1 ? "dose prevista" : "doses previstas"}
                 </dd>
               </div>
             )}
@@ -191,7 +191,7 @@ export function MedicationCalculatedStock({ item, editButton }: { item: Medicati
                 <dt>Consumo diário cadastrado</dt>
                 <dd>
                   {formatQuantity(quantityPerDose * posology.timesPerDay, item.unit)} {unitLabel(item.unit)}/dia ·{" "}
-                  {formatQuantity(quantityPerDose, item.unit)} por tomada
+                  {intakeLabel(item.medication)}
                 </dd>
               </div>
             )}

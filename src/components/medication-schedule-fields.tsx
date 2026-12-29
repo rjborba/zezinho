@@ -144,7 +144,7 @@ export function MedicationScheduleFields({
                   <div className="mt-2 grid grid-cols-2 gap-3">
                     {Array.from({ length: doseCount }, (_, index) => (
                       <Field key={index}>
-                        <Label htmlFor={`${id}-dose-time-${index}`}>{index + 1}ª tomada</Label>
+                        <Label htmlFor={`${id}-dose-time-${index}`}>{index + 1}ª dose</Label>
                         <Input
                           id={`${id}-dose-time-${index}`}
                           name="doseTimes"
@@ -166,10 +166,10 @@ export function MedicationScheduleFields({
                   </div>
                   <FieldDescription>
                     {keepsUnspecifiedTimes
-                      ? "Os horários podem ficar em branco como no cadastro atual. Preencha todas as tomadas para definir horários."
+                      ? "Os horários podem ficar em branco como no cadastro atual. Preencha todas as doses para definir horários."
                       : posologyType === "weekly"
                       ? "Estes horários valem para os dias da semana selecionados."
-                      : "Escolha um horário para cada tomada diária."}
+                      : "Escolha um horário para cada dose diária."}
                   </FieldDescription>
                 </fieldset>
               )}

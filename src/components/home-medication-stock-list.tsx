@@ -87,7 +87,7 @@ export function HomeMedicationStockList({
                     isTablet(item.medication) &&
                     !medicationStockPerDose(item.medication, item.unit) && (
                       <span className="mt-1 block text-sm font-semibold text-amber-900">
-                        Quantidade por tomada não informada
+                        Quantidade por dose não informada
                       </span>
                     )}
                 </div>

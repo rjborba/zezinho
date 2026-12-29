@@ -136,7 +136,7 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   const rawForm = String(formData.get("productForm") ?? "");
   const unchanged = rawForm === (previous?.productForm ?? "");
   if (previous && !unchanged && (section !== "form" || field("confirmForm") !== "true")) {
-    return { error: "Confirme a troca de forma mantendo a tomada e o estoque registrados." };
+    return { error: "Confirme a troca de forma mantendo a dose e o estoque registrados." };
   }
   const productForm = unchanged ? rawForm : rawForm.trim();
   if (!previous && !productForm) return { error: "Informe a forma farmacêutica." };
@@ -208,7 +208,7 @@ export function parseCatalogForm(formData: FormData, { preserveMissingTimes = fa
   if (tablet && (!previous || intakeAmount || intakeUnit)) {
     const amount = Number(intakeAmount.replace(",", "."));
     if (!validAmount(amount) || (intakeUnit && intakeUnit !== "comprimido")) {
-      return { error: "Informe a quantidade de comprimidos por tomada, com até 3 casas decimais." };
+      return { error: "Informe a quantidade de comprimidos por dose, com até 3 casas decimais." };
     }
     if (!previous && unit !== "unidade") return { error: "Cadastre o estoque de comprimidos em unidades." };
     medication.intake = { amount, unit: "comprimido" };

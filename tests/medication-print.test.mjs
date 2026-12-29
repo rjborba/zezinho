@@ -46,7 +46,7 @@ test("the print plan preserves names, every dose time and all registered instruc
   assert.equal(row.posology, "2 vezes ao dia · Todos os dias");
   assert.equal(row.amountPerDose, "");
   const [manual] = medicationPrintRows([item("Manual", { intake: { amount: 2, unit: "mL", stockMode: "manual" } })]);
-  assert.equal(manual.amountPerDose, "2 mL por tomada");
+  assert.equal(manual.amountPerDose, "2 mL");
   assert.equal(row.route, "Oral");
   assert.equal(row.instructions, "Após a refeição.\nCom água.");
   assert.equal("period" in row, false);
@@ -148,4 +148,44 @@ test("print keeps instructions without inventing a dosage or application unit", 
   assert.equal(row.dosage, "");
   assert.equal(row.amountPerDose, "");
   assert.match(row.instructions, /Com água/);
+});
+
+test("the print plan preserves distinct forms and user instructions while displaying the dose without a suffix", () => {
+  const instructions = "Orientação para cada tomada";
+  const rows = medicationPrintRows([
+    item("A", { productForm: "Comprimido", intake: { amount: 1, unit: "comprimido" } }),
+    item("B", { productForm: "Comprimido", intake: { amount: 2.5, unit: "comprimido" } }),
+    item("C", { productForm: "Solução", intake: { amount: 1, unit: "gota" },
+      posology: { type: "free", instructions } }),
+    item("D", { productForm: "Cápsula", intake: undefined }),
+  ]);
+  const byName = Object.fromEntries(rows.map((row) => [row.name, row]));
+  assert.equal(byName.A.amountPerDose, "1 comprimido");
+  assert.equal(byName.B.amountPerDose, "2,5 comprimidos");
+  assert.equal(byName.A.productForm, "");
+  assert.equal(byName.C.amountPerDose, "1 gota");
+  assert.equal(byName.C.productForm, "Solução");
+  assert.equal(byName.C.instructions, instructions);
+  assert.equal(byName.D.productForm, "Cápsula");
+  assert.equal(byName.D.amountPerDose, "");
+});
+
+test("forms in drops are compact only when the dose already identifies them", () => {
+  const rows = medicationPrintRows([
+    item("A", { productForm: "Gotas", intake: { amount: 2, unit: "gota" } }),
+    item("B", { productForm: "Gotas", intake: { amount: 1, unit: "gotas" } }),
+    item("C", { productForm: "Solução", intake: { amount: 2, unit: "gotas" } }),
+    item("D", { productForm: "Gotas", intake: { unit: "gota" } }),
+  ]);
+  assert.deepEqual(rows.map(({ productForm, amountPerDose }) => [productForm, amountPerDose]), [
+    ["", "2 gotas"], ["", "1 gota"], ["Solução", "2 gotas"], ["Gotas", ""],
+  ]);
+});
+
+test("invalid legacy intakes leave the printed dose empty while keeping the pharmaceutical form", () => {
+  for (const intake of [1, [], {}, { amount: 1 }, { unit: "comprimido" }, { amount: 1, unit: null }]) {
+    const [row] = medicationPrintRows([item("A", { productForm: "Comprimido", intake })]);
+    assert.equal(row.amountPerDose, "");
+    assert.equal(row.productForm, "Comprimido");
+  }
 });

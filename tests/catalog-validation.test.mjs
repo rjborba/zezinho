@@ -140,7 +140,7 @@ test("medication stock units and labels work without converting historical quant
 test("tablet intake is required, independent of strength and supports partial units", () => {
   const missing = medicationForm();
   missing.delete("intakeAmount");
-  assert.match(parseCatalogForm(missing).error, /comprimidos por tomada/);
+  assert.match(parseCatalogForm(missing).error, /comprimidos por dose/);
   for (const value of ["0.001", "1", "2", "0.5", "0,125", "999999999"]) {
     const medication = parsedMedication({ intakeAmount: value });
     assert.equal(medication.intake.amount, Number(value.replace(",", ".")));

@@ -2,6 +2,7 @@ import { dosageLabel, intakeLabel, periodLabel, posologyLabel, routeLabel } from
 import type { MedicationDetails } from "@/lib/types";
 
 export function MedicationSummary({ medication }: { medication: MedicationDetails }) {
+  const dose = intakeLabel(medication);
   return (
     <dl className="grid grid-cols-2 gap-2 text-sm [&_dt]:text-muted-foreground [&_dd]:font-medium">
       {medication.dosage && (
@@ -10,10 +11,10 @@ export function MedicationSummary({ medication }: { medication: MedicationDetail
           <dd>{dosageLabel(medication, true)}</dd>
         </div>
       )}
-      {medication.intake && (
+      {dose && (
         <div>
-          <dt>Tomada</dt>
-          <dd>{intakeLabel(medication)}</dd>
+          <dt>Dose</dt>
+          <dd>{dose}</dd>
         </div>
       )}
       <div>

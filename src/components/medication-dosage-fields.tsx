@@ -74,7 +74,7 @@ export function MedicationDosageFields({
         </Label>
       )}
       {visible.length > 0 && (
-        <FieldDescription>Concentração do rótulo. Informe a quantidade por tomada em Posologia.</FieldDescription>
+        <FieldDescription>Concentração do rótulo. Informe a quantidade por dose em Posologia.</FieldDescription>
       )}
       {visible.map((component, index) => {
         const prefix = id + "-" + component.id;

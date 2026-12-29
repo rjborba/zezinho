@@ -107,7 +107,7 @@ export function MedicationDetailsDialog({
       section: "posology",
       label: "Posologia",
       note: medication
-        ? intakeLabel(medication) || (tablet ? "Quantidade por tomada não informada" : undefined)
+        ? intakeLabel(medication) || (tablet ? "Quantidade por dose não informada" : undefined)
         : undefined,
       value: !posology
         ? "Não informada"

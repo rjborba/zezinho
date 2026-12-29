@@ -28,7 +28,7 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
         className="mb-2 grid grid-cols-[44%_56%] text-[7pt] font-bold tracking-wide text-[#63736a] uppercase [&>span]:pl-2.5"
         aria-hidden="true"
       >
-        <span>Medicamento · nome comercial · concentração</span>
+        <span>Medicamento · forma · concentração · marca</span>
         <span>Como tomar · posologia e orientações</span>
       </div>
       {groups.map((group) => (
@@ -52,7 +52,7 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
             </colgroup>
             <thead className="sr-only">
               <tr>
-                <th scope="col">Medicamento e concentração</th>
+                <th scope="col">Medicamento, forma e concentração</th>
                 <th scope="col">Como tomar</th>
               </tr>
             </thead>
@@ -61,7 +61,11 @@ export function MedicationPrintSheet({ items, generatedAt }: { items: PrintableM
                 <tr key={`${row.id}-${index}`}>
                   <th scope="row">
                     <strong className="text-[10pt] leading-tight font-bold">{row.name}</strong>
-                    {row.dosage && <span className="ml-1.5 text-[9pt] text-[#3e5548]">{row.dosage}</span>}
+                    {(row.productForm || row.dosage) && (
+                      <span className="ml-1.5 text-[9pt] text-[#3e5548]">
+                        {[row.productForm, row.dosage].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
                     <span className="mt-[3px] block text-[9pt] leading-tight font-semibold text-[#3e5548]">
                       {row.commercialNames === "Não informado" ? "Nome comercial não informado" : row.commercialNames}
                     </span>

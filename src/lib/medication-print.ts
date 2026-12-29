@@ -1,4 +1,4 @@
-import { dosageLabel, intakeLabel, posologyLabel, routeLabel } from "@/lib/medications";
+import { distinctProductForm, dosageLabel, intakeLabel, posologyLabel, routeLabel } from "@/lib/medications";
 import type { InventoryItem } from "@/lib/types";
 
 export type PrintableMedication = Pick<InventoryItem, "id" | "name" | "kind" | "archivedAt" | "medication" | "unit" | "requiresSpecialControl">;
@@ -16,6 +16,7 @@ export function medicationPrintRows(items: PrintableMedication[]) {
       name: item.name,
       requiresSpecialControl: Boolean(item.requiresSpecialControl),
       commercialNames: medication?.otherNames?.join(" · ") || "Não informado",
+      productForm: medication ? distinctProductForm(medication) : "",
       dosage: medication ? dosageLabel(medication, true) : "Não informada",
       times,
       timingNote: posology?.type === "free" ? "Sem horário fixo"
