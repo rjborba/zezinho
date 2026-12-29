@@ -3,13 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/ui/feedback";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Boxes, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
 import { HomeMedicationStockSection } from "@/components/home-medication-stock-section";
 import { ItemStockBalance } from "@/components/item-stock-balance";
 import { ScheduledEntryRefresh } from "@/components/scheduled-entry-refresh";
-import { TodaySummary } from "@/components/today-summary";
+import { MedicationCalendar } from "@/components/medication-calendar";
 import { SetupNotice } from "@/components/setup-notice";
 import { getShowGeneralItems } from "@/lib/display-preferences";
 import { getInventory } from "@/lib/inventory";
@@ -19,7 +19,7 @@ import { formatDateOnly, formatQuantity, unitLabel } from "@/lib/units";
 export default function Home() {
   return (
     <AppShell>
-      <Suspense fallback={<Placeholder role="status">Carregando estoque...</Placeholder>}>
+      <Suspense fallback={<Placeholder role="status">Carregando agenda...</Placeholder>}>
         <HomeContent />
       </Suspense>
     </AppShell>
@@ -37,7 +37,7 @@ async function HomeContent() {
   return (
     <>
       <ScheduledEntryRefresh at={nextScheduledEntryAt} />
-      {!configured && <SetupNotice />}
+      {!configured && <SetupNotice showingExamples={false} />}
       {error && (
         <div className={errorNotice} role="alert">
           Não foi possível carregar o estoque agora. Tente novamente em alguns instantes.
@@ -50,53 +50,25 @@ async function HomeContent() {
             Hoje
           </h1>
         </div>
-        <div className="grid gap-3">
-          {!error && (
-            <TodaySummary
-              items={medications.map(
-                ({ id, name, kind, medication, requiresSpecialControl, archivedAt }) => ({
-                  id,
-                  name,
-                  kind,
-                  medication,
-                  requiresSpecialControl,
-                  archivedAt,
-                }),
-              )}
-            />
-          )}
-          {showGeneralItems && (
-            <Link
-              className="grid min-h-[76px] grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
-              href="/itens"
-            >
-              <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
-                <Boxes aria-hidden="true" size={24} />
-              </span>
-              <strong>Itens gerais</strong>
-              <ArrowRight aria-hidden="true" size={20} className="text-primary" />
-            </Link>
-          )}
-        </div>
+        <HomeMedicationStockSection
+          items={medications}
+          archivedItems={archivedItems.filter((item) => item.kind === "medicamento")}
+          disabled={disabled}
+        />
+        {!disabled && <MedicationCalendar items={medications} inline />}
       </section>
-
-      <HomeMedicationStockSection
-        items={medications}
-        archivedItems={archivedItems.filter((item) => item.kind === "medicamento")}
-        disabled={disabled}
-      />
 
       {showGeneralItems && (
         <section aria-labelledby="items-stock-title">
           <div className={sectionHeading}>
             <div>
               <h2 id="items-stock-title">Itens</h2>
-              <p>Saldo manual</p>
+              {!disabled && <p>Saldo manual</p>}
             </div>
-            <Link href="/itens" aria-label="Ver cadastro de itens">Ver cadastro</Link>
+            <Link href="/itens" prefetch={false}>Itens gerais</Link>
           </div>
 
-          {generalItems.length > 0 ? (
+          {!disabled && (generalItems.length > 0 ? (
             <div className={listSurface}>
               {generalItems.map((item) => (
                 <article className="flex min-h-[76px] items-center gap-3 p-4" key={item.id}>
@@ -133,7 +105,7 @@ async function HomeContent() {
                 <Link href="/itens#novo-item">Cadastrar primeiro item</Link>
               </Button>
             </div>
-          )}
+          ))}
         </section>
       )}
     </>

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Feedback } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { Field, Label, FieldDescription } from "@/components/ui/field";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 
 import { createItemAction, updateItemAction } from "@/app/actions";
@@ -27,6 +27,7 @@ export function ItemForm({
   section,
   formId,
   hideActions = false,
+  nameRef,
 }: {
   item?: Pick<InventoryItem, "id" | "name" | "unit" | "kind" | "medication" | "requiresSpecialControl">;
   kind?: RecordKind;
@@ -37,6 +38,7 @@ export function ItemForm({
   section?: MedicationEditSection;
   formId?: string;
   hideActions?: boolean;
+  nameRef?: RefObject<HTMLInputElement | null>;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -85,7 +87,7 @@ export function ItemForm({
         onChange={(event) => setName(event.target.value)}
         placeholder={kind === "medicamento" ? "Nome ou associação" : "Ex.: Sabonete"}
         autoComplete="off"
-        autoFocus={!item}
+        ref={nameRef}
         minLength={2}
         maxLength={80}
         required

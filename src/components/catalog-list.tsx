@@ -85,7 +85,7 @@ export function ArchivedCatalog({
   const filteredItems = items.filter((item) => matchesCatalogSearch(item, query));
 
   return (
-    <Modal title={kind === "medicamento" ? "Medicamentos arquivados" : "Itens arquivados"} onClose={onClose}>
+    <Modal title={kind === "medicamento" ? "Medicamentos arquivados" : "Itens arquivados"} initialFocus={searchRef} onClose={onClose}>
       <p className="mb-4 text-sm text-muted-foreground">
         Os {plural} arquivados ficam fora da lista de ativos. Desarquive para voltar à lista.
       </p>

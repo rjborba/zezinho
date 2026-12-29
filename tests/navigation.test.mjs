@@ -32,7 +32,7 @@ function loadApp(overrides) {
   return load;
 }
 
-async function renderHome(showGeneralItems, items = [], archivedItems = []) {
+async function renderHome(showGeneralItems, items = [], archivedItems = [], options = {}) {
   const empty = () => null;
   const overrides = {
     "next/image": { default: empty },
@@ -48,13 +48,21 @@ async function renderHome(showGeneralItems, items = [], archivedItems = []) {
     "@/app/login/actions": { logoutAction: async () => {} },
     "@/lib/access": { requiresAccessPassword: () => true },
     "@/lib/display-preferences": { getShowGeneralItems: async () => showGeneralItems },
-    "@/lib/inventory": { getInventory: async () => ({ items, archivedItems, configured: true, error: false }) },
+    "@/lib/inventory": { getInventory: async (kind) => {
+      options.reads?.push(kind);
+      return {
+        items, archivedItems, configured: true, error: false,
+        nextScheduledEntryAt: "2026-12-29T12:00:00Z", ...options.data,
+      };
+    } },
     "@/components/item-stock-balance": { ItemStockBalance: empty },
     "@/app/actions": { setItemArchivedAction: async () => {} },
     "@/components/item-form": { ItemForm: empty },
     "@/components/medication-details-dialog": { MedicationDetailsDialog: empty },
-    "@/components/scheduled-entry-refresh": { ScheduledEntryRefresh: empty },
-    "@/components/today-summary": { TodaySummary: empty },
+    "@/components/scheduled-entry-refresh": {
+      ScheduledEntryRefresh: ({ at }) => createElement("span", { "data-refresh-at": at }),
+    },
+    "@/lib/use-current-time": { useCurrentTime: () => Date.parse("2026-12-29T01:00:00Z") },
   };
   const { default: Home } = loadApp(overrides)("app/page.tsx");
   const stream = await renderToReadableStream(createElement(Home));
@@ -95,31 +103,47 @@ test("o atalho Itens gerais fica em Hoje e acompanha a preferência", async () =
   const shortcut = /<a\b[^>]*href="\/itens"[^>]*>(?:(?!<\/a>).)*Itens gerais/s;
   const enabled = await renderHome(true);
   const disabled = await renderHome(false);
-  assert.match(enabled.match(/<main\b[^>]*>(.*?)<\/main>/s)[1], shortcut);
+  assert.match(enabled, shortcut);
   assert.doesNotMatch(disabled, /href="\/itens(?:#|")|Itens gerais/);
 });
 
-test("Hoje reúne busca, cadastro, impressão e arquivados em uma única lista de medicamentos", async () => {
-  const legacy = {
-    id: "legacy", name: "Medicamento sem posologia", kind: "medicamento", unit: "unidade",
-    medication: null, archivedAt: null, hasEntries: false, total: 0,
-  };
-  const archived = { ...legacy, id: "archived", name: "Medicamento arquivado", archivedAt: "2026-12-01" };
+const legacy = {
+  id: "legacy", name: "Medicamento sem posologia", kind: "medicamento", unit: "unidade",
+  medication: null, archivedAt: null, hasEntries: false, total: 0,
+};
+const archived = { ...legacy, id: "archived", name: "Medicamento arquivado", archivedAt: "2026-12-01" };
 
+test("Hoje abre no calendário compartilhado, em Dia e na data de Recife, com uma leitura de estoque", async () => {
   for (const showGeneralItems of [true, false]) {
-    const html = await renderHome(showGeneralItems, [legacy], [archived]);
-    assert.match(html, /<button[^>]*id="novo-medicamento"/);
-    assert.match(html, /Buscar medicamento ativo/);
-    assert.match(html.replaceAll("<!-- -->", ""), /Arquivados \(1\)/);
-    assert.match(html, /href="\/medicamentos\/imprimir"/);
-    assert.doesNotMatch(html, /href="\/medicamentos(?:#|")|Medicamento arquivado/);
-    assert.equal([...html.matchAll(/aria-label="Ver detalhes de Medicamento sem posologia"/g)].length, 1);
-    assert.equal([...html.matchAll(/aria-label="Estoque de medicamentos"/g)].length, 1);
+    const reads = [];
+    const html = await renderHome(showGeneralItems, [legacy], [archived], { reads });
+    assert.deepEqual(reads, [showGeneralItems ? undefined : "medicamento"]);
+    assert.equal([...html.matchAll(/aria-label="Agenda de medicamentos"/g)].length, 1);
+    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>Dia<\/button>/);
+    assert.match(html, /aria-label="Escolher data"[^>]*value="2026-12-28"/);
+    assert.match(html, /Medicamento sem posologia.*Saldo não informado/);
+    assert.equal([...html.matchAll(/data-refresh-at="2026-12-29T12:00:00Z"/g)].length, 1);
+    assert.doesNotMatch(html, /<iframe|Próximo horário|Estoque de medicamentos|Medicamento arquivado/);
   }
+});
 
-  const empty = await renderHome(false);
-  assert.match(empty, /<button[^>]*id="novo-medicamento"/);
-  assert.doesNotMatch(empty, /href="\/medicamentos/);
+test("Hoje mantém o atalho de cadastro e oferece a busca e o estoque em um controle secundário", async () => {
+  for (const items of [[legacy], []]) {
+    const html = await renderHome(false, items, [archived]);
+    assert.match(html, /<button[^>]*id="novo-medicamento"/);
+    assert.match(html, /<button[^>]*id="medicamentos"[^>]*aria-haspopup="dialog"[^>]*>.*Medicamentos e estoque/s);
+    assert.doesNotMatch(html, /Buscar medicamento ativo|Estoque de medicamentos|<dialog/);
+  }
+});
+
+test("Hoje comunica falha ou falta de configuração sem renderizar estoque ou habilitar alterações", async () => {
+  for (const data of [{ error: true }, { configured: false }]) {
+    const html = await renderHome(false, [legacy], [archived], { data });
+    assert.match(html, data.error ? /Não foi possível carregar/ : /Configure o PostgreSQL/);
+    assert.doesNotMatch(html, /aria-label="Agenda de medicamentos"|Medicamento sem posologia|Estoque de medicamentos/);
+    assert.match(html, /<button[^>]*id="novo-medicamento"[^>]*disabled/);
+    assert.match(html, /<button[^>]*id="medicamentos"[^>]*disabled/);
+  }
 });
 
 test("o manifesto mantém apenas o atalho de itens gerais quando a preferência está ligada", async () => {
@@ -144,6 +168,9 @@ test("o caminho antigo e itens ocultos levam a Hoje após a autenticação, pres
     },
   })("proxy.ts");
   const get = (path, cookie) => proxy(new NextRequest(`https://zezinho.test${path}`, { headers: { cookie } }));
+  for (const path of ["/", "/agenda"]) {
+    assert.equal(get(path, "").headers.get("location"), "https://zezinho.test/login");
+  }
   assert.equal(get("/medicamentos", "").headers.get("location"), "https://zezinho.test/login");
   assert.equal(get("/medicamentos/imprimir", "").headers.get("location"), "https://zezinho.test/login");
   const legacy = get("/medicamentos", "session=qa");

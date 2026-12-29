@@ -59,9 +59,13 @@ async function checkPages(page, width) {
   };
   const endpoint = await page.request.post("/mcp", { data: { method: "tools/list" } });
   assert.equal(endpoint.status(), 404);
-  await page.getByPlaceholder("Nome, princípio ativo ou marca").fill("Marca QA");
+  const agenda = page.getByRole("region", { name: "Agenda de medicamentos", exact: true });
+  await agenda.getByRole("button", { name: "Dia", exact: true, pressed: true }).waitFor();
   await capture("hoje");
-  await button("Ver detalhes de Sintético QA").click();
+  await button("Medicamentos e estoque").click();
+  const stock = page.getByRole("dialog", { name: "Medicamentos e estoque", exact: true });
+  await stock.getByRole("searchbox", { name: "Buscar medicamento ativo" }).fill("Marca QA");
+  await stock.getByRole("button", { name: "Ver detalhes de Sintético QA" }).click();
   await button("Editar posologia").click();
   await button("Voltar aos detalhes").click();
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Editar posologia");
@@ -70,18 +74,20 @@ async function checkPages(page, width) {
   await button("Salvar").click();
   await button("Editar saldo").waitFor();
   await page.keyboard.press("Escape");
+  await stock.getByRole("button", { name: "Fechar modal" }).click();
   await page.getByLabel("Ver agenda", { exact: true }).click();
-  await button("Semana").click();
-  await page
+  const agendaDialog = page.getByRole("dialog", { name: "Agenda de medicamentos", exact: true });
+  await agendaDialog.getByRole("button", { name: "Semana", exact: true }).click();
+  await agendaDialog
     .getByRole("button", { name: /Sintético QA.*Ver detalhes/ })
     .first()
     .click();
   await button("Editar identificação").waitFor();
   await capture("agenda");
   await page.keyboard.press("Escape");
-  await button("Dia").click();
+  await agendaDialog.getByRole("button", { name: "Dia", exact: true }).click();
   await page.goto("/agenda");
-  await button("Semana").waitFor();
+  await agendaDialog.getByRole("button", { name: "Semana", exact: true }).waitFor();
   await page.goto("/itens");
   await page.getByText("Fralda nova", { exact: true }).first().waitFor();
   await page.goto("/entradas");
@@ -110,6 +116,8 @@ async function checkPages(page, width) {
   await page.locator("[role=switch][aria-checked=false]:not([aria-disabled=true])").waitFor();
   await page.goto("/itens");
   await page.waitForURL("**/");
+  await agenda.waitFor();
+  assert.equal(await page.getByRole("link", { name: "Itens gerais", exact: true }).count(), 0);
   await button("Sair").click();
   await page.getByRole("dialog").getByRole("button", { name: "Sair" }).click();
   await page.waitForURL("**/login");

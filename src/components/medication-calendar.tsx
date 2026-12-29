@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -101,6 +101,7 @@ function CalendarMedicationCard({
       type="button"
       className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-l-[3px] p-3 text-left text-sm leading-normal wrap-anywhere hover:brightness-95 group-data-[calendar-state=past]/time:border-[#d8ded8] group-data-[calendar-state=past]/time:border-l-[#a3ada5] group-data-[calendar-state=past]/time:bg-[#f2f4f1] group-data-[calendar-state=past]/time:text-[#59655c] [&>svg]:shrink-0 [&>svg]:opacity-65 ${color === undefined ? "border-dashed border-input bg-card text-muted-foreground" : eventColors[color]}`}
       aria-label={`${[timeLabel, name, medication?.otherNames?.join(", "), dose, form, concentration, balance, administrationRoute ? `Via: ${administrationRoute}` : null, requiresSpecialControl ? "Controle especial" : null].filter(Boolean).join(", ")}. Ver detalhes`}
+      aria-haspopup="dialog"
       onClick={onSelect}
     >
       <span className="grid min-w-0 flex-1 gap-2 sm:group-data-[view=day]/view:flex sm:group-data-[view=day]/view:flex-wrap sm:group-data-[view=day]/view:items-center [&>span]:max-w-full">
@@ -136,18 +137,32 @@ function CalendarMedicationCard({
   );
 }
 
-export function MedicationCalendar({ items, disabled = false }: { items: EditableItem[]; disabled?: boolean }) {
+export function MedicationCalendar({
+  items,
+  disabled = false,
+  inline = false,
+}: {
+  items: EditableItem[];
+  disabled?: boolean;
+  inline?: boolean;
+}) {
   const now = useCurrentTime();
   return now === null ? (
-    <div className="grid h-full place-items-center text-muted-foreground" role="status">
+    <div
+      className={cn("grid place-items-center text-muted-foreground", inline ? "min-h-48" : "h-full")}
+      role="status"
+    >
       Carregando agenda...
     </div>
   ) : (
-    <CalendarContent items={items} now={now} disabled={disabled} />
+    <CalendarContent items={items} now={now} disabled={disabled} inline={inline} />
   );
 }
 
-function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now: number; disabled: boolean }) {
+function CalendarContent({
+  items, now, disabled, inline,
+}: { items: EditableItem[]; now: number; disabled: boolean; inline: boolean }) {
+  const calendarId = useId();
   const today = calendarNow(now);
   const currentDate = new Date(now);
   // A week's cards all share one current balance per medication.
@@ -179,6 +194,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
   } as CSSProperties;
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastScroll = useRef("");
+  const focusDay = useRef(false);
   const scrollKey = `${date}-${view}-${focusRequest}`;
 
   useEffect(() => {
@@ -206,6 +222,10 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
       left: column?.offsetLeft ?? 0,
       behavior: "instant",
     });
+    if (focusDay.current) {
+      focusDay.current = false;
+      viewport.focus({ preventScroll: true });
+    }
   }, [scrollKey]);
 
   const moveDate = (direction: number) => {
@@ -220,11 +240,26 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
   return (
     <>
       <section
-        className="flex min-h-[480px] min-w-0 flex-[1_0_100%] flex-col overflow-hidden bg-card [&_button:focus-visible]:-outline-offset-3"
+        className={cn(
+          "flex min-w-0 flex-col overflow-hidden bg-card [&_button:focus-visible]:-outline-offset-3",
+          inline
+            ? "h-[clamp(25rem,66dvh,42rem)] rounded-2xl border border-border shadow-xs"
+            : "min-h-[480px] flex-[1_0_100%]",
+        )}
         aria-label="Agenda de medicamentos"
       >
-        <header className="grid items-center gap-2 px-3 py-2 min-[800px]:grid-cols-[minmax(0,1fr)_auto] min-[800px]:pr-16">
-          <div className="min-w-0 max-[800px]:pr-11 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:tracking-tight">
+        <header
+          className={cn(
+            "grid items-center gap-2 px-3 py-2",
+            inline ? "sm:grid-cols-[minmax(0,1fr)_auto]" : "min-[800px]:grid-cols-[minmax(0,1fr)_auto] min-[800px]:pr-16",
+          )}
+        >
+          <div
+            className={cn(
+              "min-w-0 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:tracking-tight",
+              !inline && "max-[800px]:pr-11",
+            )}
+          >
             <h2 aria-live="polite">
               <label className="relative inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg focus-within:ring-2 focus-within:ring-ring [&>svg]:shrink-0">
                 <span>{rangeLabel}</span>
@@ -343,13 +378,16 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                   : "Cadastre os dias e horários para ver as doses aqui."}
               </span>
             </p>
-            <Link href="/#medicamentos">Ver medicamentos em Hoje</Link>
+            {!inline && <Link href="/#medicamentos">Ver medicamentos em Hoje</Link>}
           </div>
         )}
 
         <div
           data-view={view}
-          className="group/view relative min-h-0 flex-1 scroll-pt-14 overflow-auto overscroll-contain border-y border-border data-[view=day]:scroll-pt-3"
+          className={cn(
+            "group/view relative min-h-0 flex-1 scroll-pt-14 overflow-auto border-y border-border data-[view=day]:scroll-pt-3",
+            inline ? "overscroll-x-contain" : "overscroll-contain",
+          )}
           ref={scrollRef}
           tabIndex={0}
           role="region"
@@ -369,6 +407,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                   aria-current={day.date === today.date ? "date" : undefined}
                   aria-label={`Ver ${fullDate(day.date)}`}
                   onClick={() => {
+                    focusDay.current = true;
                     setSelectedDate(day.date === today.date ? null : day.date);
                     setView("day");
                   }}
@@ -406,10 +445,10 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                         data-calendar-next={
                           (day.date === nextGroup?.date && group.time === nextGroup?.time) || undefined
                         }
-                        aria-labelledby={`dose-time-${day.date}-${group.minute}`}
+                        aria-labelledby={`${calendarId}-dose-time-${day.date}-${group.minute}`}
                       >
                         <div className={timeHeading}>
-                          <h3 id={`dose-time-${day.date}-${group.minute}`}>
+                          <h3 id={`${calendarId}-dose-time-${day.date}-${group.minute}`}>
                             <Clock3 size={16} aria-hidden="true" />
                             <time dateTime={`${day.date}T${group.time}:00-03:00`}>{group.time}</time>
                           </h3>
@@ -441,9 +480,9 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
                     );
                   })}
                   {day.unscheduled.length > 0 && (
-                    <section aria-labelledby={`dose-time-${day.date}-unscheduled`}>
+                    <section aria-labelledby={`${calendarId}-dose-time-${day.date}-unscheduled`}>
                       <div className={timeHeading}>
-                        <h3 id={`dose-time-${day.date}-unscheduled`}>
+                        <h3 id={`${calendarId}-dose-time-${day.date}-unscheduled`}>
                           <Clock3 size={16} aria-hidden="true" />
                           Horário não definido
                         </h3>
@@ -478,6 +517,7 @@ function CalendarContent({ items, now, disabled }: { items: EditableItem[]; now:
         <MedicationDetailsDialog
           item={selectedItem}
           disabled={disabled}
+          fallbackFocus={scrollRef}
           doseContext={selectedEvent}
           onClose={() => setSelectedEvent(null)}
         />

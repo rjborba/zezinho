@@ -15,7 +15,7 @@ export function BottomNav() {
       >
         <Link
           href="/"
-          prefetch
+          prefetch={!isHome}
           className="flex min-h-[57px] min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-0.5 text-center text-[clamp(0.61rem,2.55vw,0.74rem)] leading-tight font-semibold text-muted-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
           aria-current={isHome ? "page" : undefined}
         >
@@ -26,6 +26,7 @@ export function BottomNav() {
           className="ml-2 flex min-h-[57px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl bg-primary text-[0.67rem] font-bold text-white shadow-sm hover:bg-secondary-foreground sm:ml-4 sm:w-[76px]"
           aria-label="Ver agenda"
           href="/agenda"
+          prefetch={false}
           scroll={false}
           aria-haspopup="dialog"
         >
